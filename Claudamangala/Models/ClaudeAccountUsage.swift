@@ -3,6 +3,8 @@ import Foundation
 struct ClaudeAccountUsage: Equatable {
     var fiveHourAvailable: Double?
     var weeklyAvailable: Double?
+    var fiveHourResetsAt: Date?
+    var weeklyResetsAt: Date?
     var isLoading = false
     var hasError = false
     var isStored = false
@@ -20,6 +22,8 @@ struct ClaudeAccountUsage: Equatable {
         return ClaudeAccountUsage(
             fiveHourAvailable: account.fiveHourAvailable,
             weeklyAvailable: account.weeklyAvailable,
+            fiveHourResetsAt: account.fiveHourResetsAt,
+            weeklyResetsAt: account.weeklyResetsAt,
             isStored: true
         )
     }
@@ -39,5 +43,14 @@ struct ClaudeAccountUsage: Equatable {
     static func usedDisplay(fromAvailable available: Double?) -> String {
         guard let available else { return "—" }
         return "\(Int(usedValue(fromAvailable: available).rounded()))%"
+    }
+
+    static func refreshTimeDisplay(resetsAt: Date?) -> String? {
+        guard let resetsAt else { return nil }
+        let formatter = DateFormatter()
+        formatter.timeZone = TimeZone(identifier: "Asia/Kolkata")
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: resetsAt) + " IST"
     }
 }

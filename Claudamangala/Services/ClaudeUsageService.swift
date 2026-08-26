@@ -26,6 +26,8 @@ enum ClaudeUsageService {
 
         let fiveHourUsed = Self.number(from: fiveHour?["utilization"])
         let weeklyUsed = Self.number(from: sevenDay?["utilization"])
+        let fiveHourResetsAt = Self.date(from: fiveHour?["resets_at"])
+        let weeklyResetsAt = Self.date(from: sevenDay?["resets_at"])
 
         guard weeklyUsed != nil else {
             throw ClaudeUsageError.parse
@@ -33,8 +35,22 @@ enum ClaudeUsageService {
 
         return ClaudeAccountUsage(
             fiveHourAvailable: fiveHourUsed.map { 100 - $0 },
-            weeklyAvailable: weeklyUsed.map { 100 - $0 }
+            weeklyAvailable: weeklyUsed.map { 100 - $0 },
+            fiveHourResetsAt: fiveHourResetsAt,
+            weeklyResetsAt: weeklyResetsAt
         )
+    }
+
+    private static func date(from value: Any?) -> Date? {
+        guard let string = value as? String else { return nil }
+
+        let withFraction = ISO8601DateFormatter()
+        withFraction.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFraction.date(from: string) { return date }
+
+        let withoutFraction = ISO8601DateFormatter()
+        withoutFraction.formatOptions = [.withInternetDateTime]
+        return withoutFraction.date(from: string)
     }
 
     private static func number(from value: Any?) -> Double? {

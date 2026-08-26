@@ -3,6 +3,7 @@ import SwiftUI
 struct UsageMeterBar: View {
     let label: String
     let value: Double?
+    let resetsAt: Date?
 
     private var used: Double? {
         value.map(ClaudeAccountUsage.usedValue(fromAvailable:))
@@ -10,7 +11,7 @@ struct UsageMeterBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            HStack {
+            HStack(spacing: 6) {
                 Text(label)
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -19,6 +20,11 @@ struct UsageMeterBar: View {
                     Text("\(Int(used.rounded()))% used")
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.primary)
+                    if let refreshTime = ClaudeAccountUsage.refreshTimeDisplay(resetsAt: resetsAt) {
+                        Text("· \(refreshTime)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
                 } else {
                     Text("—")
                         .font(.caption2)

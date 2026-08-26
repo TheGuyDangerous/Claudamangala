@@ -362,7 +362,9 @@ struct FirestoreRESTService {
     func updateUsageSnapshot(
         accountId: String,
         fiveHourAvailable: Double?,
-        weeklyAvailable: Double?
+        weeklyAvailable: Double?,
+        fiveHourResetsAt: Date? = nil,
+        weeklyResetsAt: Date? = nil
     ) async throws {
         let now = FirestoreValue.timestamp()
         var fields: [String: Any] = [
@@ -378,6 +380,14 @@ struct FirestoreRESTService {
         if let weeklyAvailable {
             fields["weeklyAvailable"] = FirestoreValue.number(weeklyAvailable)
             fieldPaths.append("weeklyAvailable")
+        }
+        if let fiveHourResetsAt {
+            fields["fiveHourResetsAt"] = FirestoreValue.timestamp(fiveHourResetsAt)
+            fieldPaths.append("fiveHourResetsAt")
+        }
+        if let weeklyResetsAt {
+            fields["weeklyResetsAt"] = FirestoreValue.timestamp(weeklyResetsAt)
+            fieldPaths.append("weeklyResetsAt")
         }
 
         let body: [String: Any] = ["fields": fields]
@@ -476,6 +486,8 @@ struct FirestoreRESTService {
             updatedAt: FirestoreValue.dateValue(fields["updatedAt"]),
             fiveHourAvailable: FirestoreValue.numberValue(fields["fiveHourAvailable"]),
             weeklyAvailable: FirestoreValue.numberValue(fields["weeklyAvailable"]),
+            fiveHourResetsAt: FirestoreValue.dateValue(fields["fiveHourResetsAt"]),
+            weeklyResetsAt: FirestoreValue.dateValue(fields["weeklyResetsAt"]),
             usageUpdatedAt: FirestoreValue.dateValue(fields["usageUpdatedAt"])
         )
     }

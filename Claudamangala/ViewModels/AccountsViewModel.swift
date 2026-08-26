@@ -320,7 +320,9 @@ final class AccountsViewModel {
                 try await firestore.updateUsageSnapshot(
                     accountId: id,
                     fiveHourAvailable: usage.fiveHourAvailable,
-                    weeklyAvailable: usage.weeklyAvailable
+                    weeklyAvailable: usage.weeklyAvailable,
+                    fiveHourResetsAt: usage.fiveHourResetsAt,
+                    weeklyResetsAt: usage.weeklyResetsAt
                 )
                 usageByAccountId[id] = usage
                 await refreshAccounts()
@@ -331,6 +333,8 @@ final class AccountsViewModel {
                     usageByAccountId[id] = ClaudeAccountUsage(
                         fiveHourAvailable: account.fiveHourAvailable,
                         weeklyAvailable: account.weeklyAvailable,
+                        fiveHourResetsAt: account.fiveHourResetsAt,
+                        weeklyResetsAt: account.weeklyResetsAt,
                         hasError: true,
                         isStored: account.hasStoredUsage
                     )
@@ -357,7 +361,9 @@ final class AccountsViewModel {
                     try await firestore?.updateUsageSnapshot(
                         accountId: id,
                         fiveHourAvailable: usage.fiveHourAvailable,
-                        weeklyAvailable: usage.weeklyAvailable
+                        weeklyAvailable: usage.weeklyAvailable,
+                        fiveHourResetsAt: usage.fiveHourResetsAt,
+                        weeklyResetsAt: usage.weeklyResetsAt
                     )
                     usageByAccountId[id] = usage
                 } catch {

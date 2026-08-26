@@ -21,6 +21,8 @@ struct ClaudeAccount: Codable, Identifiable, Equatable {
 
     var fiveHourAvailable: Double?
     var weeklyAvailable: Double?
+    var fiveHourResetsAt: Date?
+    var weeklyResetsAt: Date?
     var usageUpdatedAt: Date?
 
     var hasStoredUsage: Bool {

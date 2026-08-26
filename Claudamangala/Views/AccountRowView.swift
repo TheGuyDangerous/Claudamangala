@@ -81,11 +81,13 @@ struct AccountRowView: View {
 
                 UsageMeterBar(
                     label: "5-hour window",
-                    value: usage.fiveHourAvailable
+                    value: usage.fiveHourAvailable,
+                    resetsAt: usage.fiveHourResetsAt
                 )
                 UsageMeterBar(
                     label: "Weekly window",
-                    value: usage.weeklyAvailable
+                    value: usage.weeklyAvailable,
+                    resetsAt: usage.weeklyResetsAt
                 )
             }
 
