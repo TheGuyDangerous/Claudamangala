@@ -4,27 +4,35 @@ struct UsageMeterBar: View {
     let label: String
     let value: Double?
     let resetsAt: Date?
+    let showRefreshTime: Bool
 
     private var used: Double? {
         value.map(ClaudeAccountUsage.usedValue(fromAvailable:))
     }
 
+    private var refreshTime: String? {
+        guard showRefreshTime else { return nil }
+        return ClaudeAccountUsage.refreshTimeDisplay(resetsAt: resetsAt)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                Text(label)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 4) {
+                    Text(label)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    if let refreshTime {
+                        Text("· \(refreshTime)")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 Spacer()
                 if let used {
                     Text("\(Int(used.rounded()))% used")
                         .font(.caption2.weight(.semibold).monospacedDigit())
                         .foregroundStyle(.primary)
-                    if let refreshTime = ClaudeAccountUsage.refreshTimeDisplay(resetsAt: resetsAt) {
-                        Text("· \(refreshTime)")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
                 } else {
                     Text("—")
                         .font(.caption2)

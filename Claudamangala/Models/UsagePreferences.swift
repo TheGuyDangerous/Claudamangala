@@ -2,11 +2,17 @@ import Foundation
 
 enum UsagePreferences {
     static let fetchOnMenuOpenKey = "usageFetchOnMenuOpen"
+    static let showWindowRefreshTimesKey = "usageShowWindowRefreshTimes"
     static let menuBarPinnedAccountIdKey = "menuBarPinnedAccountId"
 
     static var fetchOnMenuOpen: Bool {
         get { UserDefaults.standard.bool(forKey: fetchOnMenuOpenKey) }
         set { UserDefaults.standard.set(newValue, forKey: fetchOnMenuOpenKey) }
+    }
+
+    static var showWindowRefreshTimes: Bool {
+        get { UserDefaults.standard.bool(forKey: showWindowRefreshTimesKey) }
+        set { UserDefaults.standard.set(newValue, forKey: showWindowRefreshTimesKey) }
     }
 
     static var menuBarPinnedAccountId: String? {

@@ -15,6 +15,7 @@ struct AccountRowView: View {
     let isPinnedToMenuBar: Bool
     let onToggleMenuBarLimits: () -> Void
 
+    @AppStorage(UsagePreferences.showWindowRefreshTimesKey) private var showWindowRefreshTimes = false
     @State private var justCopied = false
 
     var body: some View {
@@ -82,12 +83,14 @@ struct AccountRowView: View {
                 UsageMeterBar(
                     label: "5-hour window",
                     value: usage.fiveHourAvailable,
-                    resetsAt: usage.fiveHourResetsAt
+                    resetsAt: usage.fiveHourResetsAt,
+                    showRefreshTime: showWindowRefreshTimes
                 )
                 UsageMeterBar(
                     label: "Weekly window",
                     value: usage.weeklyAvailable,
-                    resetsAt: usage.weeklyResetsAt
+                    resetsAt: usage.weeklyResetsAt,
+                    showRefreshTime: showWindowRefreshTimes
                 )
             }
 

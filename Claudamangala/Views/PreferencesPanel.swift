@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PreferencesPanel: View {
     @AppStorage(UsagePreferences.fetchOnMenuOpenKey) private var fetchOnMenuOpen = false
+    @AppStorage(UsagePreferences.showWindowRefreshTimesKey) private var showWindowRefreshTimes = false
     @AppStorage(ApplyDestinationPreferences.destinationKey) private var applyDestinationRaw = ApplyDestination.keychain.rawValue
     @AppStorage(RefreshPreferences.oauthRefreshModeKey) private var oauthRefreshModeRaw = OAuthRefreshMode.local.rawValue
     @AppStorage(LaunchPreferences.launchAtLoginKey) private var launchAtLogin = false
@@ -208,6 +209,12 @@ struct PreferencesPanel: View {
                         fetchOnMenuOpen = true
                     }
                 }
+
+                preferenceToggle(
+                    title: "Show window refresh times",
+                    subtitle: "Next to each limit label, show when the 5-hour and weekly windows reset in your local time zone.",
+                    isOn: $showWindowRefreshTimes
+                )
             }
             .padding(16)
         }

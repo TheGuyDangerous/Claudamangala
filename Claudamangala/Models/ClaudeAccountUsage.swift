@@ -48,9 +48,9 @@ struct ClaudeAccountUsage: Equatable {
     static func refreshTimeDisplay(resetsAt: Date?) -> String? {
         guard let resetsAt else { return nil }
         let formatter = DateFormatter()
-        formatter.timeZone = TimeZone(identifier: "Asia/Kolkata")
-        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .current
+        formatter.locale = Locale.current
         formatter.dateFormat = "h:mm a"
-        return formatter.string(from: resetsAt) + " IST"
+        return formatter.string(from: resetsAt)
     }
 }
