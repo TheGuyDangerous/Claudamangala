@@ -28,6 +28,26 @@ struct ClaudeOAuthCredentials: Codable, Equatable {
 
         return try JSONDecoder().decode(ClaudeOAuthCredentials.self, from: data)
     }
+
+    /// The `claudeAiOauth` JSON block, formatted the same way the per-account
+    /// Copy button produces, so it round-trips straight into the Add Account sheet.
+    func clipboardJSON() throws -> String {
+        let oauth: [String: Any] = [
+            "accessToken": accessToken,
+            "refreshToken": refreshToken,
+            "expiresAt": expiresAt,
+            "scopes": scopes,
+        ]
+        let wrapper: [String: Any] = ["claudeAiOauth": oauth]
+        let data = try JSONSerialization.data(
+            withJSONObject: wrapper,
+            options: [.prettyPrinted, .sortedKeys]
+        )
+        guard let string = String(data: data, encoding: .utf8) else {
+            throw ClipboardError.encodingFailed
+        }
+        return string
+    }
 }
 
 enum ClaudeOAuthCredentialsParseError: Error, LocalizedError {

@@ -24,8 +24,8 @@ targets:
       properties:
         CFBundleName: Claudamangala
         CFBundleDisplayName: Claudamangala
-        CFBundleShortVersionString: "1.0.24"
-        CFBundleVersion: "1.0.24"
+        CFBundleShortVersionString: "1.0.27"
+        CFBundleVersion: "1.0.27"
         LSUIElement: true
         LSMinimumSystemVersion: "14.0"
         NSHumanReadableCopyright: ""
