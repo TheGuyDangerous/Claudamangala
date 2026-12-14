@@ -8,7 +8,9 @@ final class FirebaseSession {
     private(set) var refreshToken: String
     private var expiresAt: Date
 
-    private static let storageKey = "com.sannidhya.claude.firebaseSession"
+    /// Legacy UserDefaults key — only read once now, to migrate an existing
+    /// session into the Keychain (see `loadStoredSession()`), then removed.
+    private static let legacyStorageKey = "com.sannidhya.claude.firebaseSession"
 
     private init(email: String, idToken: String, refreshToken: String, expiresIn: TimeInterval) {
         self.email = email
@@ -68,13 +70,11 @@ final class FirebaseSession {
     }
 
     static func restore() async throws -> FirebaseSession? {
-        guard
-            let stored = UserDefaults.standard.dictionary(forKey: storageKey),
-            let email = stored["email"] as? String,
-            let refreshToken = stored["refreshToken"] as? String
-        else {
+        guard let stored = loadStoredSession() else {
             return nil
         }
+        let email = stored.email
+        let refreshToken = stored.refreshToken
 
         let url = URL(string: "https://securetoken.googleapis.com/v1/token?key=\(FirebaseConfig.apiKey)")!
         var request = URLRequest(url: url)
@@ -148,14 +148,34 @@ final class FirebaseSession {
     }
 
     private func persist() {
-        UserDefaults.standard.set([
-            "email": email,
-            "refreshToken": refreshToken,
-        ], forKey: Self.storageKey)
+        SessionStore.save(.init(email: email, refreshToken: refreshToken))
+    }
+
+    /// Reads the stored session from the Keychain, transparently migrating a
+    /// pre-existing UserDefaults session the first time (so users who signed in
+    /// on an older build don't get logged out by the switch to the Keychain).
+    private static func loadStoredSession() -> SessionStore.StoredSession? {
+        if let stored = SessionStore.load() {
+            return stored
+        }
+
+        guard
+            let legacy = UserDefaults.standard.dictionary(forKey: legacyStorageKey),
+            let email = legacy["email"] as? String,
+            let refreshToken = legacy["refreshToken"] as? String
+        else {
+            return nil
+        }
+
+        let migrated = SessionStore.StoredSession(email: email, refreshToken: refreshToken)
+        SessionStore.save(migrated)
+        UserDefaults.standard.removeObject(forKey: legacyStorageKey)
+        return migrated
     }
 
     private static func clearStoredSession() {
-        UserDefaults.standard.removeObject(forKey: storageKey)
+        SessionStore.clear()
+        UserDefaults.standard.removeObject(forKey: legacyStorageKey)
     }
 
     private static func parseExpiresIn(_ value: Any?) -> TimeInterval? {

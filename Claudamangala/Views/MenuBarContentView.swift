@@ -6,6 +6,8 @@ struct MenuBarContentView: View {
     @Bindable var updateViewModel: UpdateViewModel
     let localRefreshScheduler: LocalRefreshScheduler
 
+    @State private var copyKeyFeedback: String?
+
     var body: some View {
         VStack(spacing: 0) {
             if authViewModel.isRestoringSession {
@@ -38,6 +40,16 @@ struct MenuBarContentView: View {
                     .buttonStyle(.plain)
                     .keyboardShortcut("s", modifiers: .command)
                     .help("Sign Out (⌘S)")
+
+                    Spacer()
+
+                    Button {
+                        copyLocalCredentials()
+                    } label: {
+                        Text(copyKeyFeedback ?? "Copy Key")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Copy the claudeAiOauth JSON from ~/.claude/.credentials.json to the clipboard")
 
                     Spacer()
 
@@ -84,6 +96,27 @@ struct MenuBarContentView: View {
                 accountsViewModel.menuDidClose()
             }
         )
+    }
+
+    private func copyLocalCredentials() {
+        let message: String
+        do {
+            let json = try ClaudeCredentialsFileService.claudeAiOauthClipboardJSON()
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(json, forType: .string)
+            message = "Copied ✓"
+        } catch ClaudeCredentialsFileServiceError.fileNotFound {
+            message = "Not found"
+        } catch {
+            message = "Failed"
+        }
+
+        copyKeyFeedback = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if copyKeyFeedback == message {
+                copyKeyFeedback = nil
+            }
+        }
     }
 
     private func footerActionLabel(_ title: String, shortcut: String, shortcutFirst: Bool = false) -> some View {

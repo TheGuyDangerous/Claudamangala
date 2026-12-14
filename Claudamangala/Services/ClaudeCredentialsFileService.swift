@@ -7,6 +7,33 @@ enum ClaudeCredentialsFileService {
             .appendingPathComponent(".credentials.json")
     }
 
+    /// Reads `~/.claude/.credentials.json` and returns its `claudeAiOauth` block.
+    static func readCredentials() throws -> ClaudeOAuthCredentials {
+        let url = fileURL
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw ClaudeCredentialsFileServiceError.fileNotFound
+        }
+
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            throw ClaudeCredentialsFileServiceError.readFailed(error.localizedDescription)
+        }
+
+        guard let text = String(data: data, encoding: .utf8) else {
+            throw ClaudeCredentialsFileServiceError.readFailed("file is not valid UTF-8")
+        }
+
+        return try ClaudeOAuthCredentials.parse(importedJSON: text)
+    }
+
+    /// The `claudeAiOauth` JSON from `~/.claude/.credentials.json`, formatted to
+    /// round-trip into the Add Account sheet.
+    static func claudeAiOauthClipboardJSON() throws -> String {
+        try readCredentials().clipboardJSON()
+    }
+
     static func writeCredentials(_ credentials: ClaudeOAuthCredentials) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             DispatchQueue.global(qos: .userInitiated).async {
@@ -71,6 +98,8 @@ enum ClaudeCredentialsFileService {
 enum ClaudeCredentialsFileServiceError: Error, LocalizedError {
     case malformedCredentials
     case writeFailed(String)
+    case fileNotFound
+    case readFailed(String)
 
     var errorDescription: String? {
         switch self {
@@ -78,6 +107,10 @@ enum ClaudeCredentialsFileServiceError: Error, LocalizedError {
             return "Could not encode Claude credentials for ~/.claude/.credentials.json."
         case .writeFailed(let message):
             return "Could not write ~/.claude/.credentials.json: \(message)"
+        case .fileNotFound:
+            return "No ~/.claude/.credentials.json on this Mac — run `claude login` first."
+        case .readFailed(let message):
+            return "Could not read ~/.claude/.credentials.json: \(message)"
         }
     }
 }
