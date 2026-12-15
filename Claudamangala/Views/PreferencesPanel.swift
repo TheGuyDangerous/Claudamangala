@@ -33,7 +33,7 @@ struct PreferencesPanel: View {
         case .local:
             return "Refresh tokens on this Mac and write straight to Firebase."
         case .cloud:
-            return "Trigger the GitHub Actions pipeline and wait for Firebase to update."
+            return "Refresh on the cloud endpoint and wait for Firebase to update."
         }
     }
 

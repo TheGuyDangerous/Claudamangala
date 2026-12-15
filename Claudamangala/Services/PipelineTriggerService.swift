@@ -1,11 +1,9 @@
 import Foundation
 
 struct PipelineConfig: Decodable {
-    let githubOwner: String
-    let githubRepo: String
-    let workflowFile: String
-    let defaultBranch: String
-    let dispatchToken: String
+    /// The Vercel refresh endpoint, e.g. https://claudamangala.sannnidhya.in/api/refresh
+    let refreshEndpoint: String
+    /// Shared secret sent as `Authorization: Bearer <secret>` (the CRON_SECRET).
     let dispatchSecret: String
 }
 
@@ -41,34 +39,35 @@ struct PipelineTriggerService {
         let config = try await PipelineConfigLoader.load(firestore: firestore)
         let baseline = try await firestore.fetchRefreshSnapshot(accountId: accountId)
 
-        try await dispatchWorkflow(config: config, accountId: accountId)
+        try await triggerRemoteRefresh(config: config, accountId: accountId)
         try await waitForFirestoreRefresh(accountId: accountId, baseline: baseline)
     }
 
-    private func dispatchWorkflow(config: PipelineConfig, accountId: String) async throws {
-        let encodedWorkflow = config.workflowFile.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? config.workflowFile
-        let url = URL(string: "https://api.github.com/repos/\(config.githubOwner)/\(config.githubRepo)/actions/workflows/\(encodedWorkflow)/dispatches")!
+    private func triggerRemoteRefresh(config: PipelineConfig, accountId: String) async throws {
+        guard var components = URLComponents(string: config.refreshEndpoint) else {
+            throw PipelineTriggerError.dispatchFailed("invalid endpoint")
+        }
+        components.queryItems = [
+            URLQueryItem(name: "account_id", value: accountId),
+            URLQueryItem(name: "owner_uid", value: ownerUid),
+            URLQueryItem(name: "force", value: "true"),
+        ]
+        guard let url = components.url else {
+            throw PipelineTriggerError.dispatchFailed("invalid endpoint")
+        }
 
         var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(config.dispatchToken)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        request.httpMethod = "GET"
+        request.setValue("Bearer \(config.dispatchSecret)", forHTTPHeaderField: "Authorization")
         request.setValue("Claudamangala/1.0", forHTTPHeaderField: "User-Agent")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "ref": config.defaultBranch,
-            "inputs": [
-                "account_id": accountId,
-                "owner_uid": ownerUid,
-                "dispatch_secret": config.dispatchSecret,
-            ],
-        ])
 
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw PipelineTriggerError.dispatchFailed("no response")
         }
-        guard http.statusCode == 204 else {
-            let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["message"] as? String
+        // The endpoint refreshes synchronously: 2xx means Firestore is updated.
+        guard (200 ... 299).contains(http.statusCode) else {
+            let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
                 ?? "HTTP \(http.statusCode)"
             throw PipelineTriggerError.dispatchFailed(detail)
         }

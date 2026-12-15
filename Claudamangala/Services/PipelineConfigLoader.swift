@@ -18,20 +18,12 @@ enum PipelineConfigLoader {
         else { return nil }
 
         guard
-            let githubOwner = plist["githubOwner"] as? String,
-            let githubRepo = plist["githubRepo"] as? String,
-            let workflowFile = plist["workflowFile"] as? String,
-            let defaultBranch = plist["defaultBranch"] as? String,
-            let dispatchToken = plist["dispatchToken"] as? String,
+            let refreshEndpoint = plist["refreshEndpoint"] as? String,
             let dispatchSecret = plist["dispatchSecret"] as? String
         else { return nil }
 
         return PipelineConfig(
-            githubOwner: githubOwner,
-            githubRepo: githubRepo,
-            workflowFile: workflowFile,
-            defaultBranch: defaultBranch,
-            dispatchToken: dispatchToken,
+            refreshEndpoint: refreshEndpoint,
             dispatchSecret: dispatchSecret
         )
     }
