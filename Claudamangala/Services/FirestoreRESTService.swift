@@ -200,22 +200,14 @@ struct FirestoreRESTService {
         }
 
         guard
-            let githubOwner = FirestoreValue.stringValue(fields["githubOwner"]),
-            let githubRepo = FirestoreValue.stringValue(fields["githubRepo"]),
-            let workflowFile = FirestoreValue.stringValue(fields["workflowFile"]),
-            let defaultBranch = FirestoreValue.stringValue(fields["defaultBranch"]),
-            let dispatchToken = FirestoreValue.stringValue(fields["dispatchToken"]),
+            let refreshEndpoint = FirestoreValue.stringValue(fields["refreshEndpoint"]),
             let dispatchSecret = FirestoreValue.stringValue(fields["dispatchSecret"])
         else {
             throw PipelineTriggerError.configMissing
         }
 
         return PipelineConfig(
-            githubOwner: githubOwner,
-            githubRepo: githubRepo,
-            workflowFile: workflowFile,
-            defaultBranch: defaultBranch,
-            dispatchToken: dispatchToken,
+            refreshEndpoint: refreshEndpoint,
             dispatchSecret: dispatchSecret
         )
     }
