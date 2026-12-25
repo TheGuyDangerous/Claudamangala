@@ -261,6 +261,8 @@ struct FirestoreRESTService {
                 "lastError": FirestoreValue.null(),
                 "consecutiveFailures": FirestoreValue.integer(0),
                 "lastRefreshedAt": FirestoreValue.null(),
+                // New credentials: a later failure is a new one, worth one email.
+                "failureNotifiedAt": FirestoreValue.null(),
                 "updatedAt": now,
             ],
         ]
@@ -279,9 +281,91 @@ struct FirestoreRESTService {
                 "lastError",
                 "consecutiveFailures",
                 "lastRefreshedAt",
+                "failureNotifiedAt",
                 "updatedAt",
             ]
         )
+    }
+
+    // MARK: - Codex accounts
+
+    /// The fields that mirror a Codex auth.json. The pipeline writes the same set.
+    private func codexLoginFields(_ auth: CodexAuth) -> [String: Any] {
+        [
+            "codexAuthJson": FirestoreValue.string(auth.rawJSON),
+            "accessToken": FirestoreValue.string(auth.accessToken),
+            "refreshToken": FirestoreValue.string(auth.refreshToken),
+            "idToken": FirestoreValue.string(auth.idToken),
+            "expiresAt": FirestoreValue.number(auth.expiresAtMs),
+            "lastRefresh": FirestoreValue.optionalString(auth.lastRefreshRaw),
+            "codexAccountId": FirestoreValue.optionalString(auth.accountId),
+            "codexLoginOwnerId": FirestoreValue.optionalString(auth.loginOwnerId),
+            "email": FirestoreValue.optionalString(auth.email),
+            "planType": FirestoreValue.optionalString(auth.planType),
+        ]
+    }
+
+    func createCodexAccount(docId: String, label: String, auth: CodexAuth) async throws {
+        guard !ownerUid.isEmpty else { throw FirestoreRESTError.permissionDenied }
+
+        let now = FirestoreValue.timestamp()
+        var fields = codexLoginFields(auth)
+        fields.merge([
+            "ownerUid": FirestoreValue.string(ownerUid),
+            "label": FirestoreValue.string(label),
+            "provider": FirestoreValue.string(AccountProvider.codex.rawValue),
+            "kind": FirestoreValue.string(AccountKind.credentials.rawValue),
+            "scopes": FirestoreValue.stringArray([]),
+            // The pipeline keeps active Codex logins fresh (a week after each refresh).
+            "active": FirestoreValue.bool(true),
+            "lastRefreshStatus": FirestoreValue.string("never"),
+            "lastError": FirestoreValue.null(),
+            "consecutiveFailures": FirestoreValue.integer(0),
+            "lastRefreshedAt": FirestoreValue.null(),
+            "createdAt": now,
+            "updatedAt": now,
+        ]) { _, new in new }
+
+        let url = URL(string: "\(baseURL)/\(accountsCollectionPath)?documentId=\(docId)")!
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.setValue("Bearer \(try await session.validIDToken())", forHTTPHeaderField: "Authorization")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["fields": fields])
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try throwIfHTTPError(data: data, response: response)
+    }
+
+    /// Replaces a Codex account's login (Edit → paste a new auth.json).
+    func updateCodexAccount(accountId: String, label: String, auth: CodexAuth) async throws {
+        var fields = codexLoginFields(auth)
+        fields.merge([
+            "label": FirestoreValue.string(label),
+            "lastRefreshStatus": FirestoreValue.string("never"),
+            "lastError": FirestoreValue.null(),
+            "consecutiveFailures": FirestoreValue.integer(0),
+            "lastRefreshedAt": FirestoreValue.null(),
+            "failureNotifiedAt": FirestoreValue.null(),
+            "updatedAt": FirestoreValue.timestamp(),
+        ]) { _, new in new }
+        try await patch(path: accountPath(accountId), body: ["fields": fields], fieldPaths: Array(fields.keys))
+    }
+
+    /// Saves a newer copy of the same login: after a local refresh, or when this Mac's
+    /// ChatGPT app / Codex CLI refreshed it first.
+    func updateCodexLoginRefreshed(accountId: String, auth: CodexAuth) async throws {
+        let now = FirestoreValue.timestamp()
+        var fields = codexLoginFields(auth)
+        fields.merge([
+            "lastRefreshStatus": FirestoreValue.string("success"),
+            "lastError": FirestoreValue.null(),
+            "consecutiveFailures": FirestoreValue.integer(0),
+            "failureNotifiedAt": FirestoreValue.null(),
+            "lastRefreshedAt": now,
+            "updatedAt": now,
+        ]) { _, new in new }
+        try await patch(path: accountPath(accountId), body: ["fields": fields], fieldPaths: Array(fields.keys))
     }
 
     func deleteAccount(accountId: String) async throws {
@@ -309,6 +393,7 @@ struct FirestoreRESTService {
                 "lastRefreshStatus": FirestoreValue.string("success"),
                 "lastError": FirestoreValue.null(),
                 "consecutiveFailures": FirestoreValue.integer(0),
+                "failureNotifiedAt": FirestoreValue.null(),
                 "lastRefreshedAt": now,
                 "updatedAt": now,
             ],
@@ -323,6 +408,7 @@ struct FirestoreRESTService {
                 "lastRefreshStatus",
                 "lastError",
                 "consecutiveFailures",
+                "failureNotifiedAt",
                 "lastRefreshedAt",
                 "updatedAt",
             ]
@@ -461,12 +547,14 @@ struct FirestoreRESTService {
             let label = FirestoreValue.stringValue(fields["label"]),
             let accessToken = FirestoreValue.stringValue(fields["accessToken"]),
             let refreshToken = FirestoreValue.stringValue(fields["refreshToken"]),
-            let expiresAt = FirestoreValue.numberValue(fields["expiresAt"]),
-            let scopes = FirestoreValue.stringArrayValue(fields["scopes"])
+            let expiresAt = FirestoreValue.numberValue(fields["expiresAt"])
         else { return nil }
+        // Codex accounts store no scopes; Firestore returns an empty array without "values".
+        let scopes = FirestoreValue.stringArrayValue(fields["scopes"]) ?? []
 
         let active = FirestoreValue.boolValue(fields["active"]) ?? true
         let kind = FirestoreValue.stringValue(fields["kind"]).flatMap(AccountKind.init(rawValue:)) ?? .credentials
+        let provider = FirestoreValue.stringValue(fields["provider"]).flatMap(AccountProvider.init(rawValue:)) ?? .claude
         let lastRefreshStatus = FirestoreValue.stringValue(fields["lastRefreshStatus"]) ?? "never"
 
         return ClaudeAccount(
@@ -489,7 +577,13 @@ struct FirestoreRESTService {
             fiveHourResetsAt: FirestoreValue.dateValue(fields["fiveHourResetsAt"]),
             weeklyResetsAt: FirestoreValue.dateValue(fields["weeklyResetsAt"]),
             usageUpdatedAt: FirestoreValue.dateValue(fields["usageUpdatedAt"]),
-            kind: kind
+            kind: kind,
+            provider: provider,
+            codexAuthJson: FirestoreValue.stringValue(fields["codexAuthJson"]),
+            codexAccountId: FirestoreValue.stringValue(fields["codexAccountId"]),
+            codexLoginOwnerId: FirestoreValue.stringValue(fields["codexLoginOwnerId"]),
+            email: FirestoreValue.stringValue(fields["email"]),
+            planType: FirestoreValue.stringValue(fields["planType"])
         )
     }
 
@@ -540,6 +634,9 @@ private enum FirestoreValue {
         return ["doubleValue": String(value)]
     }
     static func null() -> [String: Any] { ["nullValue": NSNull()] }
+    static func optionalString(_ value: String?) -> [String: Any] {
+        value.map(string) ?? null()
+    }
     static func stringArray(_ values: [String]) -> [String: Any] {
         ["arrayValue": ["values": values.map { string($0) }]]
     }
@@ -586,9 +683,9 @@ private enum FirestoreValue {
     static func stringArrayValue(_ field: Any?) -> [String]? {
         guard
             let dict = field as? [String: Any],
-            let array = dict["arrayValue"] as? [String: Any],
-            let values = array["values"] as? [[String: Any]]
+            let array = dict["arrayValue"] as? [String: Any]
         else { return nil }
+        let values = array["values"] as? [[String: Any]] ?? []
         return values.compactMap { $0["stringValue"] as? String }
     }
 

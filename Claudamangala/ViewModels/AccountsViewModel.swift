@@ -37,6 +37,140 @@ final class AccountsViewModel {
         machineToken = ClaudeMachineTokenService.readToken()
     }
 
+    // MARK: - Codex
+
+    /// Preferences → Codex accounts. Off: Codex accounts are hidden and nothing touches ~/.codex.
+    private(set) var codexEnabled = CodexPreferences.enabled
+
+    /// What `~/.codex/auth.json` holds on this Mac.
+    private(set) var codexMachine: CodexMachineLogin = .none
+
+    private var codexSyncTask: Task<Void, Never>?
+    private var isSyncingCodex = false
+    /// How often the applied Codex login is compared with Firebase while the app runs.
+    private static let codexSyncInterval: Duration = .seconds(10 * 60)
+
+    var claudeAccounts: [ClaudeAccount] {
+        accounts.filter { !$0.isCodex }
+    }
+
+    var codexAccounts: [ClaudeAccount] {
+        codexEnabled ? accounts.filter(\.isCodex) : []
+    }
+
+    /// The saved account whose login is in this Mac's `~/.codex/auth.json`, if any.
+    var codexMachineAccount: ClaudeAccount? {
+        guard let local = codexMachine.auth else { return nil }
+        return codexAccount(holding: local)
+    }
+
+    private func codexAccount(holding auth: CodexAuth) -> ClaudeAccount? {
+        let matches = accounts.filter { $0.holdsCodexLogin(auth) }
+        // Same refresh token first (an exact copy), then the most recently refreshed.
+        return matches.first { $0.refreshToken == auth.refreshToken }
+            ?? matches.max { ($0.codexAuth?.lastRefresh ?? .distantPast) < ($1.codexAuth?.lastRefresh ?? .distantPast) }
+    }
+
+    func setCodexEnabled(_ enabled: Bool) {
+        codexEnabled = enabled
+        CodexPreferences.enabled = enabled
+        if enabled {
+            reloadCodexMachine()
+            startCodexSync()
+        } else {
+            stopCodexSync()
+        }
+    }
+
+    func reloadCodexMachine() {
+        codexMachine = codexEnabled ? CodexMachineLogin.current() : .none
+    }
+
+    func addCodexAccount(label: String, auth: CodexAuth) async throws {
+        guard let firestore else { return }
+        let docId = try await uniqueDocumentId(forLabel: label)
+        try await firestore.createCodexAccount(docId: docId, label: label, auth: auth)
+        await refreshAccounts()
+    }
+
+    func updateCodexAccount(accountId: String, label: String, auth: CodexAuth) async throws {
+        guard let firestore else { return }
+        try await firestore.updateCodexAccount(accountId: accountId, label: label, auth: auth)
+        usageByAccountId.removeValue(forKey: accountId)
+        await refreshAccounts()
+        await syncCodexMachineLogin()
+    }
+
+    /// Writes the account's login to `~/.codex/auth.json`. If this Mac already holds a newer
+    /// copy of the same login (the ChatGPT app refreshed it), that copy is saved to Firebase
+    /// instead of being overwritten, so its fresh refresh token isn't thrown away.
+    func applyCodexAccount(_ account: ClaudeAccount) async throws {
+        guard var saved = account.codexAuth else { throw CodexAuthError.missingTokens }
+        if let id = account.id, let firestore, let fresh = try? await firestore.fetchAccount(id: id), let auth = fresh.codexAuth {
+            saved = auth
+        }
+
+        reloadCodexMachine()
+        if let local = codexMachine.auth, local.isSameLogin(as: saved), local.refreshToken != saved.refreshToken,
+           (local.lastRefresh ?? .distantPast) > (saved.lastRefresh ?? .distantPast)
+        {
+            if let id = account.id {
+                try await firestore?.updateCodexLoginRefreshed(accountId: id, auth: local)
+                await refreshAccounts()
+            }
+            return
+        }
+
+        try CodexAuthFileService.write(saved)
+        reloadCodexMachine()
+    }
+
+    /// Keeps the login on this Mac and its saved copy in step. Codex refresh tokens work
+    /// once, so whichever copy was refreshed last is the only one that still works:
+    /// - Firebase newer (the pipeline refreshed it): write it to `~/.codex/auth.json`.
+    /// - This Mac newer (the ChatGPT app / Codex CLI refreshed it): save it to Firebase.
+    /// Only ever touches the file when it already holds the same sign-in.
+    func syncCodexMachineLogin(refetch: Bool = false) async {
+        guard codexEnabled, let firestore, !isSyncingCodex else { return }
+        isSyncingCodex = true
+        defer { isSyncingCodex = false }
+
+        reloadCodexMachine()
+        guard let local = codexMachine.auth else { return }
+        if accounts.isEmpty { await refreshAccounts() }
+        guard var account = codexAccount(holding: local), let id = account.id else { return }
+        if refetch, let fresh = try? await firestore.fetchAccount(id: id) { account = fresh }
+        guard let saved = account.codexAuth, saved.refreshToken != local.refreshToken else { return }
+
+        let localIsNewer = (local.lastRefresh ?? .distantPast) > (saved.lastRefresh ?? .distantPast)
+        do {
+            if localIsNewer {
+                try await firestore.updateCodexLoginRefreshed(accountId: id, auth: local)
+                await refreshAccounts()
+            } else {
+                try CodexAuthFileService.write(saved)
+                reloadCodexMachine()
+            }
+        } catch {
+            lastActionError = error.localizedDescription
+        }
+    }
+
+    private func startCodexSync() {
+        guard codexEnabled, firestore != nil, codexSyncTask == nil else { return }
+        codexSyncTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.syncCodexMachineLogin(refetch: true)
+                try? await Task.sleep(for: Self.codexSyncInterval)
+            }
+        }
+    }
+
+    private func stopCodexSync() {
+        codexSyncTask?.cancel()
+        codexSyncTask = nil
+    }
+
     /// Deletes `~/.claude/oauth-token`: this Mac goes back to `~/.claude/.credentials.json`.
     func removeMachineToken() throws {
         try ClaudeMachineTokenService.removeToken()
@@ -79,9 +213,11 @@ final class AccountsViewModel {
         if menuIsOpen {
             scheduleMenuFetch()
         }
+        startCodexSync()
     }
 
     func stopListening() {
+        stopCodexSync()
         menuFetchTask?.cancel()
         menuFetchTask = nil
         usageRefreshTask?.cancel()
@@ -136,6 +272,12 @@ final class AccountsViewModel {
         } catch {
             lastActionError = error.localizedDescription
         }
+    }
+
+    func updateAccountLabel(accountId: String, label: String) async throws {
+        guard let firestore else { return }
+        try await firestore.updateLabel(accountId: accountId, newLabel: label)
+        await refreshAccounts()
     }
 
     func updateAccount(
@@ -224,8 +366,20 @@ final class AccountsViewModel {
     }
 
     func triggerRefresh(accountId: String?) async throws {
+        let account = accounts.first(where: { $0.id == accountId })
         // Token accounts have nothing to refresh.
-        if accounts.first(where: { $0.id == accountId })?.isOAuthToken == true { return }
+        if account?.isOAuthToken == true { return }
+        if account?.isCodex == true {
+            // A Codex refresh token works once, so one refresher: the pipeline (which holds a
+            // lease while it refreshes) whenever it's available, this Mac only without it.
+            if canUseCloudRefresh {
+                try await triggerPipelineRefresh(accountId: accountId)
+            } else {
+                try await triggerLocalRefresh(accountId: accountId)
+            }
+            await syncCodexMachineLogin()
+            return
+        }
         switch RefreshPreferences.oauthRefreshMode(canUseCloudRefresh: canUseCloudRefresh) {
         case .cloud:
             try await triggerPipelineRefresh(accountId: accountId)
@@ -254,6 +408,10 @@ final class AccountsViewModel {
 
         let account = try await firestore.fetchAccount(id: accountId)
         guard !account.isOAuthToken else { return }
+        if account.isCodex {
+            try await refreshCodexLocally(account, accountId: accountId, firestore: firestore)
+            return
+        }
         let oauthConfig = try await OAuthConfigLoader.load(firestore: firestore)
 
         do {
@@ -281,6 +439,23 @@ final class AccountsViewModel {
         }
     }
 
+    private func refreshCodexLocally(_ account: ClaudeAccount, accountId: String, firestore: FirestoreRESTService) async throws {
+        guard let saved = account.codexAuth else { throw CodexAuthError.missingTokens }
+        do {
+            let refreshed = try await CodexOAuthRefreshService.refresh(saved)
+            try await firestore.updateCodexLoginRefreshed(accountId: accountId, auth: refreshed)
+            await refreshAccounts()
+        } catch {
+            try? await firestore.updateOAuthRefreshFailure(
+                accountId: accountId,
+                error: error.localizedDescription,
+                consecutiveFailures: account.consecutiveFailures + 1
+            )
+            await refreshAccounts()
+            throw error
+        }
+    }
+
     func refreshAllAccountsLocally() async {
         guard firestore != nil else { return }
 
@@ -288,7 +463,9 @@ final class AccountsViewModel {
             await refreshAccounts()
         }
 
-        for account in accounts where !account.isOAuthToken {
+        // Codex logins are refreshed weekly by the pipeline, never on this hourly schedule:
+        // two refreshers would spend the same single-use refresh token.
+        for account in accounts where !account.isOAuthToken && !account.isCodex {
             if Task.isCancelled { return }
             guard let accountId = account.id else { continue }
             guard !refreshingAccountIds.contains(accountId) else { continue }
@@ -345,6 +522,13 @@ final class AccountsViewModel {
         }
     }
 
+    private static func fetchUsage(for account: ClaudeAccount) async throws -> ClaudeAccountUsage {
+        if account.isCodex {
+            return try await CodexUsageService.fetch(accessToken: account.accessToken, accountId: account.codexAccountId)
+        }
+        return try await ClaudeUsageService.fetch(accessToken: account.accessToken)
+    }
+
     func usage(for account: ClaudeAccount) -> ClaudeAccountUsage {
         guard let id = account.id else { return ClaudeAccountUsage() }
         if let cached = usageByAccountId[id] { return cached }
@@ -359,6 +543,7 @@ final class AccountsViewModel {
     func menuDidOpen() {
         menuIsOpen = true
         reloadMachineToken()
+        reloadCodexMachine()
         scheduleMenuFetch()
     }
 
@@ -381,6 +566,7 @@ final class AccountsViewModel {
 
             await refreshAccounts()
             if Task.isCancelled { return }
+            await syncCodexMachineLogin()
             hydrateUsageFromAccounts()
             if UsagePreferences.fetchOnMenuOpen {
                 refreshUsageFromAPIForAllAccounts()
@@ -400,7 +586,7 @@ final class AccountsViewModel {
             usageByAccountId[id] = .loading
 
             do {
-                let usage = try await ClaudeUsageService.fetch(accessToken: account.accessToken)
+                let usage = try await Self.fetchUsage(for: account)
                 try await firestore.updateUsageSnapshot(
                     accountId: id,
                     fiveHourAvailable: usage.fiveHourAvailable,
@@ -429,7 +615,7 @@ final class AccountsViewModel {
 
     private func refreshUsageFromAPIForAllAccounts() {
         usageRefreshTask?.cancel()
-        let snapshot = accounts
+        let snapshot = claudeAccounts + codexAccounts
         guard !snapshot.isEmpty else { return }
 
         usageRefreshTask = Task {
@@ -441,7 +627,7 @@ final class AccountsViewModel {
                 usageByAccountId[id] = .loading
 
                 do {
-                    let usage = try await ClaudeUsageService.fetch(accessToken: account.accessToken)
+                    let usage = try await Self.fetchUsage(for: account)
                     try await firestore?.updateUsageSnapshot(
                         accountId: id,
                         fiveHourAvailable: usage.fiveHourAvailable,

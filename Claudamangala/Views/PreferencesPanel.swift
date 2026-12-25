@@ -9,6 +9,7 @@ struct PreferencesPanel: View {
     @AppStorage(UpdatePreferences.checkAutomaticallyKey) private var checkForUpdatesAutomatically = true
     @AppStorage(UpdatePreferences.installAutomaticallyKey) private var installUpdatesAutomatically = true
     @AppStorage(LocalRefreshSchedulePreferences.scheduleKey) private var localRefreshScheduleRaw = LocalRefreshSchedule.off.rawValue
+    @AppStorage(CodexPreferences.enabledKey) private var codexEnabled = false
     @Bindable var updateViewModel: UpdateViewModel
     @Bindable var accountsViewModel: AccountsViewModel
     let localRefreshScheduler: LocalRefreshScheduler
@@ -110,6 +111,15 @@ struct PreferencesPanel: View {
                 )
 
                 FileModePreferenceSection()
+
+                Text("Codex")
+                    .font(.subheadline.weight(.semibold))
+
+                preferenceToggle(
+                    title: "Codex accounts",
+                    subtitle: "Save Codex logins (the ChatGPT app and Codex CLI share ~/.codex/auth.json), see their 5-hour and weekly limits, and Apply one to this Mac. The cloud pipeline refreshes each login a week after its last refresh, and the login on this Mac stays in step with Firebase.",
+                    isOn: $codexEnabled
+                )
 
                 Text("Apply")
                     .font(.subheadline.weight(.semibold))
@@ -243,6 +253,9 @@ struct PreferencesPanel: View {
         }
         .onChange(of: installUpdatesAutomatically) { _, enabled in
             UpdatePreferences.installAutomatically = enabled
+        }
+        .onChange(of: codexEnabled) { _, enabled in
+            accountsViewModel.setCodexEnabled(enabled)
         }
         .onChange(of: localRefreshScheduleRaw) { _, _ in
             if localRefreshSchedule == .off {

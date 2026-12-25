@@ -15,7 +15,9 @@ struct DeleteAccountPanel: View {
             Text("Delete \"\(account.label)\"?")
                 .font(.body)
 
-            Text("This removes the account from Firebase. It does not sign you out of Claude Code on this Mac.")
+            Text(account.isCodex
+                ? "This removes the account from Firebase, and the pipeline stops refreshing it. It does not sign the ChatGPT app or Codex CLI out on this Mac."
+                : "This removes the account from Firebase. It does not sign you out of Claude Code on this Mac.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

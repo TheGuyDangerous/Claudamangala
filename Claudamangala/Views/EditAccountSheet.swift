@@ -8,6 +8,7 @@ struct EditAccountSheet: View {
     @State private var label: String
     @State private var jsonText: String
     @State private var tokenText: String
+    @State private var codexJSONText: String
     @State private var isSaving = false
     @State private var saveError: String?
 
@@ -24,6 +25,7 @@ struct EditAccountSheet: View {
             initialValue: account.isOAuthToken ? "" : ((try? account.credentialsClipboardJSON()) ?? "")
         )
         _tokenText = State(initialValue: account.isOAuthToken ? account.accessToken : "")
+        _codexJSONText = State(initialValue: account.codexAuthJson ?? "")
     }
 
     var body: some View {
@@ -40,7 +42,9 @@ struct EditAccountSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
-                if account.isOAuthToken {
+                if account.isCodex {
+                    codexEditor
+                } else if account.isOAuthToken {
                     tokenEditor
                 } else {
                     jsonEditor
@@ -65,6 +69,21 @@ struct EditAccountSheet: View {
         }
         .frame(width: 340)
         .frame(minHeight: 360, maxHeight: 460)
+    }
+
+    @ViewBuilder
+    private var codexEditor: some View {
+        Text("Codex login (auth.json)")
+            .font(.subheadline.weight(.semibold))
+
+        CodexAuthField(accountsViewModel: accountsViewModel, jsonText: $codexJSONText, editingAccountId: account.id)
+
+        Button("Reset to saved") {
+            saveError = nil
+            codexJSONText = account.codexAuthJson ?? ""
+        }
+        .buttonStyle(.plain)
+        .font(.caption)
     }
 
     @ViewBuilder
@@ -129,6 +148,9 @@ struct EditAccountSheet: View {
         guard !isSaving else { return false }
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedLabel.isEmpty else { return false }
+        if account.isCodex {
+            return (try? CodexAuth.parse(codexJSONText)) != nil
+        }
         if account.isOAuthToken {
             return (try? OAuthTokenInput.normalize(tokenText)) != nil
         }
@@ -179,6 +201,11 @@ struct EditAccountSheet: View {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedLabel.isEmpty else { return }
 
+        if account.isCodex {
+            saveCodex(accountId: accountId, label: trimmedLabel)
+            return
+        }
+
         if account.isOAuthToken {
             saveToken(accountId: accountId, label: trimmedLabel)
             return
@@ -202,6 +229,36 @@ struct EditAccountSheet: View {
                     label: trimmedLabel,
                     credentials: credentials
                 )
+                await MainActor.run { onFinished() }
+            } catch {
+                await MainActor.run {
+                    saveError = error.localizedDescription
+                    isSaving = false
+                }
+            }
+        }
+    }
+
+    private func saveCodex(accountId: String, label: String) {
+        let auth: CodexAuth
+        do {
+            auth = try CodexAuth.parse(codexJSONText)
+        } catch {
+            saveError = error.localizedDescription
+            return
+        }
+
+        isSaving = true
+        saveError = nil
+
+        Task {
+            do {
+                if auth.rawJSON == account.codexAuthJson?.trimmingCharacters(in: .whitespacesAndNewlines) {
+                    // Only the label changed: leave the login and its refresh history alone.
+                    try await accountsViewModel.updateAccountLabel(accountId: accountId, label: label)
+                } else {
+                    try await accountsViewModel.updateCodexAccount(accountId: accountId, label: label, auth: auth)
+                }
                 await MainActor.run { onFinished() }
             } catch {
                 await MainActor.run {

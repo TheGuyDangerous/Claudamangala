@@ -36,6 +36,16 @@ struct AccountRowView: View {
                         .help("OAuth token account: never refreshed")
                 }
 
+                if account.isCodex, let plan = account.planType {
+                    Text(plan.capitalized)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(.primary.opacity(0.08)))
+                        .help(account.email.map { "ChatGPT \(plan) · \($0)" } ?? "ChatGPT \(plan)")
+                }
+
                 Spacer(minLength: 4)
 
                 ToolbarIconCluster {
@@ -103,9 +113,11 @@ struct AccountRowView: View {
 
             AccountActionButtons(
                 showsRefresh: !account.isOAuthToken,
-                copyHelp: account.isOAuthToken
-                    ? "Copy the OAuth token to the clipboard"
-                    : "Copy credentials JSON to clipboard",
+                copyHelp: account.isCodex
+                    ? "Copy this login's auth.json to the clipboard"
+                    : account.isOAuthToken
+                        ? "Copy the OAuth token to the clipboard"
+                        : "Copy credentials JSON to clipboard",
                 isRefreshing: isRefreshing,
                 isJustApplied: isJustApplied,
                 justCopied: justCopied,

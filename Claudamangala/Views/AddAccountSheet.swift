@@ -20,9 +20,11 @@ struct AddAccountSheet: View {
     @Bindable var accountsViewModel: AccountsViewModel
     let onFinished: () -> Void
 
+    @State private var provider: AccountProvider = .claude
     @State private var source: CredentialSource = .keychain
     @State private var label = ""
     @State private var jsonText = ""
+    @State private var codexJSONText = ""
     @State private var tokenText = ""
     @State private var keychainCredentials: ClaudeOAuthCredentials?
     @State private var keychainLoadState: KeychainLoadState = .idle
@@ -33,16 +35,31 @@ struct AddAccountSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             PanelBackHeader(title: "Add Account", onBack: onFinished)
 
-            Picker("Source", selection: $source) {
-                ForEach(CredentialSource.allCases) { option in
-                    Text(option.rawValue).tag(option)
+            if accountsViewModel.codexEnabled {
+                Picker("Account type", selection: $provider) {
+                    ForEach(AccountProvider.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(maxWidth: .infinity)
 
-            credentialSourceSection
+            if isAddingCodex {
+                CodexAuthField(accountsViewModel: accountsViewModel, jsonText: $codexJSONText)
+            } else {
+                Picker("Source", selection: $source) {
+                    ForEach(CredentialSource.allCases) { option in
+                        Text(option.rawValue).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(maxWidth: .infinity)
+
+                credentialSourceSection
+            }
 
             TextField("Label (e.g. Personal Account)", text: $label)
                 .textFieldStyle(.roundedBorder)
@@ -138,9 +155,16 @@ struct AddAccountSheet: View {
         }
     }
 
+    private var isAddingCodex: Bool {
+        accountsViewModel.codexEnabled && provider == .codex
+    }
+
     private var canAdd: Bool {
         guard !label.isEmpty, !isSaving, !AccountDocumentId.slug(from: label).isEmpty else {
             return false
+        }
+        if isAddingCodex {
+            return (try? CodexAuth.parse(codexJSONText)) != nil
         }
         switch source {
         case .keychain:
@@ -198,6 +222,11 @@ struct AddAccountSheet: View {
         isSaving = true
         saveError = nil
 
+        if isAddingCodex {
+            addCodexAccount()
+            return
+        }
+
         if source == .oauthToken {
             addTokenAccount()
             return
@@ -215,6 +244,29 @@ struct AddAccountSheet: View {
         Task {
             do {
                 try await accountsViewModel.addAccount(label: label, credentials: credentials)
+                await MainActor.run { onFinished() }
+            } catch {
+                await MainActor.run {
+                    saveError = error.localizedDescription
+                    isSaving = false
+                }
+            }
+        }
+    }
+
+    private func addCodexAccount() {
+        let auth: CodexAuth
+        do {
+            auth = try CodexAuth.parse(codexJSONText)
+        } catch {
+            saveError = error.localizedDescription
+            isSaving = false
+            return
+        }
+
+        Task {
+            do {
+                try await accountsViewModel.addCodexAccount(label: label, auth: auth)
                 await MainActor.run { onFinished() }
             } catch {
                 await MainActor.run {

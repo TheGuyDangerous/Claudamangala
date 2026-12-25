@@ -9,6 +9,22 @@ enum AccountKind: String, Codable {
     case oauthToken
 }
 
+/// Which login a saved account holds. Firestore field `provider`; documents without it are `.claude`.
+enum AccountProvider: String, Codable, CaseIterable, Identifiable {
+    case claude
+    /// A Codex login (`~/.codex/auth.json`, used by the ChatGPT app and the Codex CLI).
+    case codex
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .claude: return "Claude"
+        case .codex: return "Codex"
+        }
+    }
+}
+
 struct ClaudeAccount: Codable, Identifiable, Equatable {
     var id: String?
     /// Firebase Auth UID of the user who owns this account document.
@@ -36,8 +52,36 @@ struct ClaudeAccount: Codable, Identifiable, Equatable {
 
     var kind: AccountKind = .credentials
 
+    var provider: AccountProvider = .claude
+    /// Codex accounts: the whole `auth.json`. The token fields above mirror it.
+    var codexAuthJson: String?
+    var codexAccountId: String?
+    var codexLoginOwnerId: String?
+    var email: String?
+    var planType: String?
+
     var isOAuthToken: Bool {
         kind == .oauthToken
+    }
+
+    var isCodex: Bool {
+        provider == .codex
+    }
+
+    /// The saved Codex login, parsed. Nil for Claude accounts.
+    var codexAuth: CodexAuth? {
+        guard isCodex, let codexAuthJson else { return nil }
+        return try? CodexAuth.parse(codexAuthJson)
+    }
+
+    /// Whether `auth` is this account's Codex sign-in (its tokens may have rotated since).
+    func holdsCodexLogin(_ auth: CodexAuth) -> Bool {
+        guard isCodex else { return false }
+        return CodexAuth.sameLogin(
+            loginOwnerId: codexLoginOwnerId, accountId: codexAccountId, email: email, refreshToken: refreshToken,
+            otherLoginOwnerId: auth.loginOwnerId, otherAccountId: auth.accountId,
+            otherEmail: auth.email, otherRefreshToken: auth.refreshToken
+        )
     }
 
     var hasStoredUsage: Bool {
@@ -55,7 +99,9 @@ struct ClaudeAccount: Codable, Identifiable, Equatable {
         if remainingMs <= 0 { return "expired" }
         let minutes = Int(remainingMs / 60_000)
         if minutes < 60 { return "expires in \(minutes)m" }
-        return "expires in \(minutes / 60)h \(minutes % 60)m"
+        let hours = minutes / 60
+        if hours >= 24 { return "expires in \(hours / 24)d \(hours % 24)h" }
+        return "expires in \(hours)h \(minutes % 60)m"
     }
 
     var refreshStatusDescription: String {
@@ -65,13 +111,19 @@ struct ClaudeAccount: Codable, Identifiable, Equatable {
     var isExpiringSoon: Bool {
         if isOAuthToken { return false }
         let remainingMs = expiresAt - Date().timeIntervalSince1970 * 1000
-        return remainingMs <= 2 * 60 * 60 * 1000
+        // Codex logins are refreshed with days to spare; under two days means refreshes are failing.
+        let threshold: Double = isCodex ? 2 * 24 * 60 * 60 * 1000 : 2 * 60 * 60 * 1000
+        return remainingMs <= threshold
     }
 
     /// What the per-account Copy button puts on the clipboard: the bare token for
-    /// token accounts, the `claudeAiOauth` JSON otherwise.
+    /// token accounts, the auth.json for Codex, the `claudeAiOauth` JSON otherwise.
     func clipboardText() throws -> String {
-        isOAuthToken ? accessToken : try credentialsClipboardJSON()
+        if isCodex {
+            guard let codexAuthJson else { throw ClipboardError.encodingFailed }
+            return codexAuthJson
+        }
+        return isOAuthToken ? accessToken : try credentialsClipboardJSON()
     }
 
     func credentialsClipboardJSON() throws -> String {

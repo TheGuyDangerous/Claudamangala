@@ -45,13 +45,31 @@ struct MenuBarContentView: View {
                     Spacer()
 
                     HStack(spacing: 14) {
-                        Button {
-                            copyLocalCredentials()
-                        } label: {
-                            Text(copyKeyFeedback ?? "Copy Key")
+                        if accountsViewModel.codexEnabled {
+                            // Two logins live on this Mac: ask which one to copy.
+                            Menu {
+                                Button("Claude · ~/.claude/.credentials.json") {
+                                    copyLocalCredentials()
+                                }
+                                Button("Codex · \(CodexAuthFileService.displayPath)") {
+                                    copyCodexLogin()
+                                }
+                            } label: {
+                                Text(copyKeyFeedback ?? "Copy Key")
+                            }
+                            .menuStyle(.borderlessButton)
+                            .menuIndicator(.hidden)
+                            .fixedSize()
+                            .help("Copy this Mac's Claude or Codex login to the clipboard")
+                        } else {
+                            Button {
+                                copyLocalCredentials()
+                            } label: {
+                                Text(copyKeyFeedback ?? "Copy Key")
+                            }
+                            .buttonStyle(.plain)
+                            .help("Copy the claudeAiOauth JSON from ~/.claude/.credentials.json to the clipboard")
                         }
-                        .buttonStyle(.plain)
-                        .help("Copy the claudeAiOauth JSON from ~/.claude/.credentials.json to the clipboard")
 
                         Button {
                             copyMachineToken()
@@ -122,6 +140,16 @@ struct MenuBarContentView: View {
             message = "Failed"
         }
 
+        copyKeyFeedback = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if copyKeyFeedback == message {
+                copyKeyFeedback = nil
+            }
+        }
+    }
+
+    private func copyCodexLogin() {
+        let message = copyCodexMachineLoginToClipboard()
         copyKeyFeedback = message
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             if copyKeyFeedback == message {

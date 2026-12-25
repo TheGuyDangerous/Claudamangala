@@ -63,19 +63,21 @@ struct AccountListView: View {
                     panel = .list
                 }
             case .apply(let account):
-                ApplyConfirmPanel(
-                    accountsViewModel: accountsViewModel,
-                    account: account,
-                    onFinished: { panel = .list },
-                    onSuccess: { accountId in
-                        lastAppliedAccountId = accountId
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            if lastAppliedAccountId == accountId {
-                                lastAppliedAccountId = nil
-                            }
-                        }
-                    }
-                )
+                if account.isCodex {
+                    CodexApplyPanel(
+                        accountsViewModel: accountsViewModel,
+                        account: account,
+                        onFinished: { panel = .list },
+                        onSuccess: flashApplied
+                    )
+                } else {
+                    ApplyConfirmPanel(
+                        accountsViewModel: accountsViewModel,
+                        account: account,
+                        onFinished: { panel = .list },
+                        onSuccess: flashApplied
+                    )
+                }
             case .removeMachineToken:
                 RemoveMachineTokenPanel(accountsViewModel: accountsViewModel) {
                     panel = .list
@@ -113,7 +115,11 @@ struct AccountListView: View {
                 panel = .removeMachineToken
             }
 
-            if accountsViewModel.accounts.isEmpty {
+            if accountsViewModel.codexEnabled {
+                CodexMachineStatusRow(accountsViewModel: accountsViewModel)
+            }
+
+            if visibleAccounts.isEmpty {
                 accountListBody
             } else {
                 ScrollView(.vertical, showsIndicators: accountListContentHeight > AccountListLayout.scrollHeight) {
@@ -146,7 +152,7 @@ struct AccountListView: View {
                 Text("Firestore access denied — ask the project owner to publish the rules from firestore.rules.")
                     .font(.caption)
                     .foregroundStyle(.red)
-            } else if accountsViewModel.isLoadingAccounts && accountsViewModel.accounts.isEmpty {
+            } else if accountsViewModel.isLoadingAccounts && visibleAccounts.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
                     Text("Loading accounts…")
@@ -154,46 +160,78 @@ struct AccountListView: View {
                         .foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 8)
-            } else if accountsViewModel.accounts.isEmpty {
+            } else if visibleAccounts.isEmpty {
                 Text("No accounts yet — click + to add one.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 8)
+            } else if accountsViewModel.codexAccounts.isEmpty {
+                accountRows(accountsViewModel.claudeAccounts)
             } else {
-                ForEach(accountsViewModel.accounts, id: \.listId) { account in
-                    AccountRowView(
-                        account: account,
-                        usage: accountsViewModel.usage(for: account),
-                        isRefreshing: accountsViewModel.isRefreshing(accountId: account.id),
-                        isRefreshingUsage: accountsViewModel.isRefreshingUsage(accountId: account.id),
-                        isJustApplied: lastAppliedAccountId == (account.id ?? account.label),
-                        onApply: {
-                            panel = .apply(account: account)
-                        },
-                        onRefresh: {
-                            triggerRefresh(for: account)
-                        },
-                        onRefreshUsage: {
-                            accountsViewModel.refreshUsage(for: account)
-                        },
-                        onEdit: {
-                            panel = .edit(account: account)
-                        },
-                        onDelete: {
-                            panel = .delete(account: account)
-                        },
-                        isPinnedToMenuBar: accountsViewModel.isPinnedToMenuBar(accountId: account.id),
-                        onToggleMenuBarLimits: {
-                            accountsViewModel.toggleMenuBarLimits(accountId: account.id)
-                        }
-                    )
-                    if account.listId != accountsViewModel.accounts.last?.listId {
-                        Divider()
-                    }
+                if !accountsViewModel.claudeAccounts.isEmpty {
+                    sectionHeader("Claude")
+                    accountRows(accountsViewModel.claudeAccounts)
                 }
+                sectionHeader("Codex")
+                accountRows(accountsViewModel.codexAccounts)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var visibleAccounts: [ClaudeAccount] {
+        accountsViewModel.claudeAccounts + accountsViewModel.codexAccounts
+    }
+
+    private func flashApplied(_ accountId: String) {
+        lastAppliedAccountId = accountId
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if lastAppliedAccountId == accountId {
+                lastAppliedAccountId = nil
+            }
+        }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title.uppercased())
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.top, 4)
+    }
+
+    @ViewBuilder
+    private func accountRows(_ list: [ClaudeAccount]) -> some View {
+        ForEach(list, id: \.listId) { account in
+            AccountRowView(
+                account: account,
+                usage: accountsViewModel.usage(for: account),
+                isRefreshing: accountsViewModel.isRefreshing(accountId: account.id),
+                isRefreshingUsage: accountsViewModel.isRefreshingUsage(accountId: account.id),
+                isJustApplied: lastAppliedAccountId == (account.id ?? account.label),
+                onApply: {
+                    panel = .apply(account: account)
+                },
+                onRefresh: {
+                    triggerRefresh(for: account)
+                },
+                onRefreshUsage: {
+                    accountsViewModel.refreshUsage(for: account)
+                },
+                onEdit: {
+                    panel = .edit(account: account)
+                },
+                onDelete: {
+                    panel = .delete(account: account)
+                },
+                isPinnedToMenuBar: accountsViewModel.isPinnedToMenuBar(accountId: account.id),
+                onToggleMenuBarLimits: {
+                    accountsViewModel.toggleMenuBarLimits(accountId: account.id)
+                }
+            )
+            if account.listId != list.last?.listId {
+                Divider()
+            }
+        }
     }
 
     private func triggerRefresh(for account: ClaudeAccount) {
