@@ -60,6 +60,13 @@ struct ClaudeAccount: Codable, Identifiable, Equatable {
     var email: String?
     var planType: String?
 
+    /// Who did the last successful refresh: "cloud" (the pipeline), "local" (Claudamangala
+    /// on a Mac), or "mac" (this Mac's ChatGPT app / Codex CLI; Claudamangala saved it).
+    var lastRefreshSource: String?
+    /// Codex refresh bookkeeping, shared with the pipeline.
+    var lastAttemptAt: Date?
+    var refreshLeaseUntil: Date?
+
     var isOAuthToken: Bool {
         kind == .oauthToken
     }
@@ -105,7 +112,18 @@ struct ClaudeAccount: Codable, Identifiable, Equatable {
     }
 
     var refreshStatusDescription: String {
-        isOAuthToken ? "not needed" : lastRefreshStatus
+        if isOAuthToken { return "not needed" }
+        guard lastRefreshStatus == "success", let source = lastRefreshSourceTitle else { return lastRefreshStatus }
+        return "success · \(source)"
+    }
+
+    var lastRefreshSourceTitle: String? {
+        switch lastRefreshSource {
+        case "cloud": return "cloud"
+        case "local": return "local"
+        case "mac": return isCodex ? "ChatGPT app" : "this Mac"
+        default: return nil
+        }
     }
 
     var isExpiringSoon: Bool {

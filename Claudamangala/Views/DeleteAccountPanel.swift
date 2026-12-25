@@ -43,7 +43,7 @@ struct DeleteAccountPanel: View {
                         Text("Delete")
                     }
                 }
-                .buttonStyle(.glass)
+                .themedButtonStyle()
                 .disabled(isDeleting)
             }
         }

@@ -46,6 +46,7 @@ final class AccountsViewModel {
     private(set) var codexMachine: CodexMachineLogin = .none
 
     private var codexSyncTask: Task<Void, Never>?
+    private var codexAutoRefreshTask: Task<Void, Never>?
     private var isSyncingCodex = false
     /// How often the applied Codex login is compared with Firebase while the app runs.
     private static let codexSyncInterval: Duration = .seconds(10 * 60)
@@ -77,8 +78,10 @@ final class AccountsViewModel {
         if enabled {
             reloadCodexMachine()
             startCodexSync()
+            startCodexAutoRefresh()
         } else {
             stopCodexSync()
+            stopCodexAutoRefresh()
         }
     }
 
@@ -115,7 +118,7 @@ final class AccountsViewModel {
            (local.lastRefresh ?? .distantPast) > (saved.lastRefresh ?? .distantPast)
         {
             if let id = account.id {
-                try await firestore?.updateCodexLoginRefreshed(accountId: id, auth: local)
+                try await firestore?.updateCodexLoginRefreshed(accountId: id, auth: local, source: .mac)
                 await refreshAccounts()
             }
             return
@@ -145,7 +148,7 @@ final class AccountsViewModel {
         let localIsNewer = (local.lastRefresh ?? .distantPast) > (saved.lastRefresh ?? .distantPast)
         do {
             if localIsNewer {
-                try await firestore.updateCodexLoginRefreshed(accountId: id, auth: local)
+                try await firestore.updateCodexLoginRefreshed(accountId: id, auth: local, source: .mac)
                 await refreshAccounts()
             } else {
                 try CodexAuthFileService.write(saved)
@@ -214,10 +217,12 @@ final class AccountsViewModel {
             scheduleMenuFetch()
         }
         startCodexSync()
+        startCodexAutoRefresh()
     }
 
     func stopListening() {
         stopCodexSync()
+        stopCodexAutoRefresh()
         menuFetchTask?.cancel()
         menuFetchTask = nil
         usageRefreshTask?.cancel()
@@ -370,11 +375,13 @@ final class AccountsViewModel {
         // Token accounts have nothing to refresh.
         if account?.isOAuthToken == true { return }
         if account?.isCodex == true {
-            // A Codex refresh token works once, so one refresher: the pipeline (which holds a
-            // lease while it refreshes) whenever it's available, this Mac only without it.
-            if canUseCloudRefresh {
+            // First save a newer copy from this Mac's ChatGPT app, if it refreshed: a Codex
+            // refresh token works once, so the refresh must start from the newest one.
+            await syncCodexMachineLogin(refetch: true)
+            switch RefreshPreferences.codexRefreshMode(canUseCloudRefresh: canUseCloudRefresh) {
+            case .cloud:
                 try await triggerPipelineRefresh(accountId: accountId)
-            } else {
+            case .local:
                 try await triggerLocalRefresh(accountId: accountId)
             }
             await syncCodexMachineLogin()
@@ -439,21 +446,64 @@ final class AccountsViewModel {
         }
     }
 
+    /// Refreshes a Codex login on this Mac under the same lease the pipeline takes.
     private func refreshCodexLocally(_ account: ClaudeAccount, accountId: String, firestore: FirestoreRESTService) async throws {
-        guard let saved = account.codexAuth else { throw CodexAuthError.missingTokens }
+        guard let leased = try await firestore.takeCodexRefreshLease(accountId: accountId) else {
+            throw CodexRefreshError.busy
+        }
+        guard let saved = leased.codexAuth else { throw CodexAuthError.missingTokens }
         do {
             let refreshed = try await CodexOAuthRefreshService.refresh(saved)
-            try await firestore.updateCodexLoginRefreshed(accountId: accountId, auth: refreshed)
+            try await firestore.updateCodexLoginRefreshed(accountId: accountId, auth: refreshed, source: .local)
             await refreshAccounts()
         } catch {
-            try? await firestore.updateOAuthRefreshFailure(
+            try? await firestore.updateCodexRefreshFailure(
                 accountId: accountId,
                 error: error.localizedDescription,
-                consecutiveFailures: account.consecutiveFailures + 1
+                consecutiveFailures: leased.consecutiveFailures + 1
             )
             await refreshAccounts()
             throw error
         }
+    }
+
+    /// Preferences → Codex → Automatic local refresh. Checks every hour; refreshes only the
+    /// logins that are due (a week after their last refresh), and retries a failure after a day.
+    func refreshDueCodexAccountsLocally() async {
+        guard codexEnabled, CodexPreferences.autoLocalRefresh, let firestore else { return }
+        if accounts.isEmpty { await refreshAccounts() }
+        await syncCodexMachineLogin(refetch: true)
+
+        for listed in codexAccounts {
+            if Task.isCancelled { return }
+            guard let id = listed.id, !refreshingAccountIds.contains(id) else { continue }
+            guard let account = try? await firestore.fetchAccount(id: id), let auth = account.codexAuth else { continue }
+            guard auth.isRefreshDue() else { continue }
+            if account.lastRefreshStatus == "failed",
+               let lastAttempt = account.lastAttemptAt, Date().timeIntervalSince(lastAttempt) < 86_400 { continue }
+            try? await triggerLocalRefresh(accountId: id)
+        }
+        await syncCodexMachineLogin()
+    }
+
+    func setCodexAutoLocalRefresh(_ enabled: Bool) {
+        CodexPreferences.autoLocalRefresh = enabled
+        if enabled { startCodexAutoRefresh() } else { stopCodexAutoRefresh() }
+    }
+
+    private func startCodexAutoRefresh() {
+        guard codexEnabled, CodexPreferences.autoLocalRefresh, firestore != nil, codexAutoRefreshTask == nil else { return }
+        codexAutoRefreshTask = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.refreshDueCodexAccountsLocally()
+                try? await Task.sleep(for: .seconds(3_600))
+            }
+        }
+    }
+
+    private func stopCodexAutoRefresh() {
+        codexAutoRefreshTask?.cancel()
+        codexAutoRefreshTask = nil
     }
 
     func refreshAllAccountsLocally() async {
@@ -492,6 +542,7 @@ final class AccountsViewModel {
         if account.isOAuthToken {
             try ClaudeMachineTokenService.writeToken(account.accessToken)
             reloadMachineToken()
+            ActiveAccountPreferences.lastAppliedClaudeAccountId = account.id
             return
         }
 
@@ -516,10 +567,48 @@ final class AccountsViewModel {
             try await ClaudeCredentialsFileService.writeCredentials(credentials)
         }
 
+        ActiveAccountPreferences.lastAppliedClaudeAccountId = account.id
+        reloadClaudeCredentialsOnMac()
+
         // Only after the login is written, so a failed write never leaves this Mac with neither.
         if removingMachineToken {
             try removeMachineToken()
         }
+    }
+
+    // MARK: - Active on this Mac
+
+    /// `~/.claude/.credentials.json`'s login, when Apply writes there (read without Keychain popups).
+    private(set) var claudeCredentialsOnMac: ClaudeOAuthCredentials?
+
+    func reloadClaudeCredentialsOnMac() {
+        guard ApplyDestinationPreferences.destination == .credentialsFile else {
+            claudeCredentialsOnMac = nil
+            return
+        }
+        claudeCredentialsOnMac = try? ClaudeCredentialsFileService.readCredentials()
+    }
+
+    /// The Claude account Claude Code on this Mac signs in with: the applied OAuth token if
+    /// there is one (it wins), else the login in the credentials file, else the last applied.
+    var activeClaudeAccountId: String? {
+        if machineToken != nil { return machineTokenAccount?.id }
+        let credentialAccounts = claudeAccounts.filter { !$0.isOAuthToken }
+        if let creds = claudeCredentialsOnMac,
+           let match = credentialAccounts.first(where: { $0.refreshToken == creds.refreshToken || $0.accessToken == creds.accessToken })
+        {
+            return match.id
+        }
+        // Tokens rotate on refresh, so the saved copy and this Mac's drift apart.
+        let last = ActiveAccountPreferences.lastAppliedClaudeAccountId
+        return credentialAccounts.first { $0.id == last }?.id
+    }
+
+    /// Whether this account is the one this Mac uses (its row shows a badge).
+    func isActiveOnThisMac(_ account: ClaudeAccount) -> Bool {
+        guard let id = account.id else { return false }
+        if account.isCodex { return codexMachineAccount?.id == id }
+        return activeClaudeAccountId == id
     }
 
     private static func fetchUsage(for account: ClaudeAccount) async throws -> ClaudeAccountUsage {
@@ -543,6 +632,7 @@ final class AccountsViewModel {
     func menuDidOpen() {
         menuIsOpen = true
         reloadMachineToken()
+        reloadClaudeCredentialsOnMac()
         reloadCodexMachine()
         scheduleMenuFetch()
     }
@@ -568,7 +658,7 @@ final class AccountsViewModel {
             if Task.isCancelled { return }
             await syncCodexMachineLogin()
             hydrateUsageFromAccounts()
-            if UsagePreferences.fetchOnMenuOpen {
+            if UsagePreferences.fetchOnMenuOpen || (codexEnabled && CodexPreferences.fetchUsageOnMenuOpen) {
                 refreshUsageFromAPIForAllAccounts()
             }
         }
@@ -615,7 +705,9 @@ final class AccountsViewModel {
 
     private func refreshUsageFromAPIForAllAccounts() {
         usageRefreshTask?.cancel()
-        let snapshot = claudeAccounts + codexAccounts
+        // Each provider has its own "Refresh limits on menu open" setting.
+        let snapshot = (UsagePreferences.fetchOnMenuOpen ? claudeAccounts : [])
+            + (CodexPreferences.fetchUsageOnMenuOpen ? codexAccounts : [])
         guard !snapshot.isEmpty else { return }
 
         usageRefreshTask = Task {
@@ -661,6 +753,17 @@ final class AccountsViewModel {
             return
         }
         canUseCloudRefresh = await firestore.checkCloudRefreshAccess()
+    }
+}
+
+enum CodexRefreshError: Error, LocalizedError {
+    case busy
+
+    var errorDescription: String? {
+        switch self {
+        case .busy:
+            return "This Codex login is being refreshed somewhere else right now. Try again in a couple of minutes."
+        }
     }
 }
 

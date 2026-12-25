@@ -263,6 +263,7 @@ struct FirestoreRESTService {
                 "lastRefreshedAt": FirestoreValue.null(),
                 // New credentials: a later failure is a new one, worth one email.
                 "failureNotifiedAt": FirestoreValue.null(),
+                "lastRefreshSource": FirestoreValue.null(),
                 "updatedAt": now,
             ],
         ]
@@ -282,6 +283,7 @@ struct FirestoreRESTService {
                 "consecutiveFailures",
                 "lastRefreshedAt",
                 "failureNotifiedAt",
+                "lastRefreshSource",
                 "updatedAt",
             ]
         )
@@ -347,14 +349,23 @@ struct FirestoreRESTService {
             "consecutiveFailures": FirestoreValue.integer(0),
             "lastRefreshedAt": FirestoreValue.null(),
             "failureNotifiedAt": FirestoreValue.null(),
+            "lastRefreshSource": FirestoreValue.null(),
+            "refreshLeaseUntil": FirestoreValue.null(),
             "updatedAt": FirestoreValue.timestamp(),
         ]) { _, new in new }
         try await patch(path: accountPath(accountId), body: ["fields": fields], fieldPaths: Array(fields.keys))
     }
 
+    enum CodexRefreshSource: String {
+        /// Claudamangala refreshed it on this Mac.
+        case local
+        /// This Mac's ChatGPT app / Codex CLI refreshed it; Claudamangala saved the result.
+        case mac
+    }
+
     /// Saves a newer copy of the same login: after a local refresh, or when this Mac's
-    /// ChatGPT app / Codex CLI refreshed it first.
-    func updateCodexLoginRefreshed(accountId: String, auth: CodexAuth) async throws {
+    /// ChatGPT app / Codex CLI refreshed it first. Releases the refresh lease.
+    func updateCodexLoginRefreshed(accountId: String, auth: CodexAuth, source: CodexRefreshSource) async throws {
         let now = FirestoreValue.timestamp()
         var fields = codexLoginFields(auth)
         fields.merge([
@@ -362,10 +373,61 @@ struct FirestoreRESTService {
             "lastError": FirestoreValue.null(),
             "consecutiveFailures": FirestoreValue.integer(0),
             "failureNotifiedAt": FirestoreValue.null(),
+            "lastRefreshSource": FirestoreValue.string(source.rawValue),
             "lastRefreshedAt": now,
+            "refreshLeaseUntil": FirestoreValue.null(),
             "updatedAt": now,
         ]) { _, new in new }
+        if source == .local {
+            fields["lastAttemptAt"] = now
+        }
         try await patch(path: accountPath(accountId), body: ["fields": fields], fieldPaths: Array(fields.keys))
+    }
+
+    /// Records a failed local Codex refresh and releases the lease. Like the pipeline, a
+    /// failure is retried automatically only after a day (see lastAttemptAt).
+    func updateCodexRefreshFailure(accountId: String, error: String, consecutiveFailures: Int) async throws {
+        let now = FirestoreValue.timestamp()
+        let fields: [String: Any] = [
+            "lastRefreshStatus": FirestoreValue.string("failed"),
+            "lastError": FirestoreValue.string(error),
+            "consecutiveFailures": FirestoreValue.integer(consecutiveFailures),
+            "lastAttemptAt": now,
+            "refreshLeaseUntil": FirestoreValue.null(),
+            "updatedAt": now,
+        ]
+        try await patch(path: accountPath(accountId), body: ["fields": fields], fieldPaths: Array(fields.keys))
+    }
+
+    /// Takes the same 2-minute refresh lease the pipeline takes, so this Mac and the
+    /// pipeline never spend one single-use refresh token twice. Compare-and-set: the write
+    /// only lands if the document is unchanged since it was read. Returns the account as
+    /// read, or nil if someone else is refreshing (or just changed) it.
+    func takeCodexRefreshLease(accountId: String) async throws -> ClaudeAccount? {
+        let url = URL(string: "\(baseURL)/\(accountPath(accountId))")!
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(try await session.validIDToken())", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try throwIfHTTPError(data: data, response: response)
+
+        guard
+            let document = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let updateTime = document["updateTime"] as? String,
+            let account = parseAccount(from: document)
+        else { throw FirestoreRESTError.http(500) }
+        if let lease = account.refreshLeaseUntil, lease > Date() { return nil }
+
+        do {
+            try await patch(
+                path: accountPath(accountId),
+                body: ["fields": ["refreshLeaseUntil": FirestoreValue.timestamp(Date().addingTimeInterval(120))]],
+                fieldPaths: ["refreshLeaseUntil"],
+                expectedUpdateTime: updateTime
+            )
+        } catch FirestoreRESTError.preconditionFailed {
+            return nil
+        }
+        return account
     }
 
     func deleteAccount(accountId: String) async throws {
@@ -394,6 +456,7 @@ struct FirestoreRESTService {
                 "lastError": FirestoreValue.null(),
                 "consecutiveFailures": FirestoreValue.integer(0),
                 "failureNotifiedAt": FirestoreValue.null(),
+                "lastRefreshSource": FirestoreValue.string("local"),
                 "lastRefreshedAt": now,
                 "updatedAt": now,
             ],
@@ -409,6 +472,7 @@ struct FirestoreRESTService {
                 "lastError",
                 "consecutiveFailures",
                 "failureNotifiedAt",
+                "lastRefreshSource",
                 "lastRefreshedAt",
                 "updatedAt",
             ]
@@ -522,9 +586,17 @@ struct FirestoreRESTService {
         try throwIfHTTPError(data: data, response: response)
     }
 
-    private func patch(path: String, body: [String: Any], fieldPaths: [String]) async throws {
+    private func patch(
+        path: String,
+        body: [String: Any],
+        fieldPaths: [String],
+        expectedUpdateTime: String? = nil
+    ) async throws {
         var components = URLComponents(string: "\(baseURL)/\(path)")!
         components.queryItems = fieldPaths.map { URLQueryItem(name: "updateMask.fieldPaths", value: $0) }
+        if let expectedUpdateTime {
+            components.queryItems?.append(URLQueryItem(name: "currentDocument.updateTime", value: expectedUpdateTime))
+        }
 
         var request = URLRequest(url: components.url!)
         request.httpMethod = "PATCH"
@@ -583,7 +655,10 @@ struct FirestoreRESTService {
             codexAccountId: FirestoreValue.stringValue(fields["codexAccountId"]),
             codexLoginOwnerId: FirestoreValue.stringValue(fields["codexLoginOwnerId"]),
             email: FirestoreValue.stringValue(fields["email"]),
-            planType: FirestoreValue.stringValue(fields["planType"])
+            planType: FirestoreValue.stringValue(fields["planType"]),
+            lastRefreshSource: FirestoreValue.stringValue(fields["lastRefreshSource"]),
+            lastAttemptAt: FirestoreValue.dateValue(fields["lastAttemptAt"]),
+            refreshLeaseUntil: FirestoreValue.dateValue(fields["refreshLeaseUntil"])
         )
     }
 
@@ -595,6 +670,11 @@ struct FirestoreRESTService {
             if http.statusCode == 403 {
                 throw FirestoreRESTError.permissionDenied
             }
+            let status = ((try? JSONSerialization.jsonObject(with: data)) as? [String: Any])
+                .flatMap { $0["error"] as? [String: Any] }?["status"] as? String
+            if status == "FAILED_PRECONDITION" || status == "ABORTED" {
+                throw FirestoreRESTError.preconditionFailed
+            }
             throw FirestoreRESTError.http(http.statusCode)
         }
     }
@@ -604,6 +684,8 @@ enum FirestoreRESTError: LocalizedError {
     case network
     case http(Int)
     case permissionDenied
+    /// A compare-and-set write found the document changed since it was read.
+    case preconditionFailed
 
     var errorDescription: String? {
         switch self {
@@ -613,6 +695,8 @@ enum FirestoreRESTError: LocalizedError {
             return "Firestore access denied — publish the updated security rules in Firebase Console (see firestore.rules in this repo)."
         case .http(let code):
             return "Firestore request failed (HTTP \(code))."
+        case .preconditionFailed:
+            return "Someone else changed this account at the same moment — try again."
         }
     }
 }

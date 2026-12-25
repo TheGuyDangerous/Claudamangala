@@ -6,15 +6,9 @@ func liquidGlassCluster<Content: View>(@ViewBuilder content: () -> Content) -> s
 }
 
 extension View {
+    /// Glass in the Liquid Glass theme, a soft fill when frosted (see ThemeViews.swift).
     func liquidGlassSurface(cornerRadius: CGFloat = 8) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return background {
-            shape
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    shape.strokeBorder(.primary.opacity(0.12), lineWidth: 0.5)
-                }
-        }
+        themedSurface(cornerRadius: cornerRadius)
     }
 }
 

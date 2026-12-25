@@ -63,7 +63,7 @@ struct SignInView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
-            .buttonStyle(.glass)
+            .themedButtonStyle()
             .disabled(authViewModel.isLoading || !canSubmit)
 
             Button {

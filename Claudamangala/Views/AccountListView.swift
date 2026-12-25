@@ -111,12 +111,12 @@ struct AccountListView: View {
                 }
             }
 
-            MachineTokenStatusRow(accountsViewModel: accountsViewModel) {
-                panel = .removeMachineToken
-            }
-
-            if accountsViewModel.codexEnabled {
-                CodexMachineStatusRow(accountsViewModel: accountsViewModel)
+            // Which account this Mac uses is shown on its card ("Active"). The only line left up
+            // here is a warning: a token on this Mac that isn't saved would be lost if removed.
+            if accountsViewModel.machineToken != nil, accountsViewModel.machineTokenAccount == nil {
+                MachineTokenStatusRow(accountsViewModel: accountsViewModel) {
+                    panel = .removeMachineToken
+                }
             }
 
             if visibleAccounts.isEmpty {
@@ -208,8 +208,12 @@ struct AccountListView: View {
                 isRefreshing: accountsViewModel.isRefreshing(accountId: account.id),
                 isRefreshingUsage: accountsViewModel.isRefreshingUsage(accountId: account.id),
                 isJustApplied: lastAppliedAccountId == (account.id ?? account.label),
+                isActiveOnThisMac: accountsViewModel.isActiveOnThisMac(account),
                 onApply: {
                     panel = .apply(account: account)
+                },
+                onRemoveFromMac: {
+                    panel = .removeMachineToken
                 },
                 onRefresh: {
                     triggerRefresh(for: account)

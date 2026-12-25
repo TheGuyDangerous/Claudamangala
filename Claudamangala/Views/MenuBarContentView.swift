@@ -6,8 +6,7 @@ struct MenuBarContentView: View {
     @Bindable var updateViewModel: UpdateViewModel
     let localRefreshScheduler: LocalRefreshScheduler
 
-    @State private var copyKeyFeedback: String?
-    @State private var copyTokenFeedback: String?
+    @AppStorage(ThemePreferences.themeKey) private var themeRaw = AppTheme.liquidGlass.rawValue
 
     var body: some View {
         VStack(spacing: 0) {
@@ -32,73 +31,14 @@ struct MenuBarContentView: View {
                 MinimalDivider()
                     .padding(.top, 2)
 
-                HStack {
-                    Button {
-                        authViewModel.signOut()
-                    } label: {
-                        footerActionLabel("Sign Out", shortcut: "⌘S")
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut("s", modifiers: .command)
-                    .help("Sign Out (⌘S)")
-
-                    Spacer()
-
-                    HStack(spacing: 14) {
-                        if accountsViewModel.codexEnabled {
-                            // Two logins live on this Mac: ask which one to copy.
-                            Menu {
-                                Button("Claude · ~/.claude/.credentials.json") {
-                                    copyLocalCredentials()
-                                }
-                                Button("Codex · \(CodexAuthFileService.displayPath)") {
-                                    copyCodexLogin()
-                                }
-                            } label: {
-                                Text(copyKeyFeedback ?? "Copy Key")
-                            }
-                            .menuStyle(.borderlessButton)
-                            .menuIndicator(.hidden)
-                            .fixedSize()
-                            .help("Copy this Mac's Claude or Codex login to the clipboard")
-                        } else {
-                            Button {
-                                copyLocalCredentials()
-                            } label: {
-                                Text(copyKeyFeedback ?? "Copy Key")
-                            }
-                            .buttonStyle(.plain)
-                            .help("Copy the claudeAiOauth JSON from ~/.claude/.credentials.json to the clipboard")
-                        }
-
-                        Button {
-                            copyMachineToken()
-                        } label: {
-                            Text(copyTokenFeedback ?? "Copy Token")
-                        }
-                        .buttonStyle(.plain)
-                        .help("Copy the OAuth token applied on this Mac (\(ClaudeMachineTokenService.displayPath)) to the clipboard")
-                    }
-
-                    Spacer()
-
-                    Button {
-                        NSApplication.shared.terminate(nil)
-                    } label: {
-                        footerActionLabel("Quit", shortcut: "⌘Q", shortcutFirst: true)
-                    }
-                    .buttonStyle(.plain)
-                    .keyboardShortcut("q", modifiers: .command)
-                    .help("Quit (⌘Q)")
+                MenuBarFooter(accountsViewModel: accountsViewModel) {
+                    authViewModel.signOut()
                 }
-                .font(.caption)
-                .padding(.horizontal, 12)
-                .padding(.top, 4)
-                .padding(.bottom, 12)
             } else {
                 SignInView(authViewModel: authViewModel)
             }
         }
+        .appThemeRoot(AppTheme(rawValue: themeRaw) ?? .liquidGlass)
         .onChange(of: authViewModel.isSignedIn) { _, signedIn in
             if signedIn, let session = authViewModel.session {
                 accountsViewModel.startListening(session: session)
@@ -125,6 +65,85 @@ struct MenuBarContentView: View {
                 accountsViewModel.menuDidClose()
             }
         )
+    }
+}
+
+/// The footer: Sign Out · Copy Key · Copy Token · Quit, all the same caption size.
+struct MenuBarFooter: View {
+    @Bindable var accountsViewModel: AccountsViewModel
+    let onSignOut: () -> Void
+
+    @State private var copyKeyFeedback: String?
+    @State private var copyTokenFeedback: String?
+
+    var body: some View {
+        HStack {
+            Button {
+                onSignOut()
+            } label: {
+                footerActionLabel("Sign Out", shortcut: "⌘S")
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("s", modifiers: .command)
+            .help("Sign Out (⌘S)")
+
+            Spacer()
+
+            HStack(spacing: 14) {
+                if accountsViewModel.codexEnabled {
+                    // Two logins live on this Mac: ask which one to copy.
+                    Menu {
+                        Button("Claude · ~/.claude/.credentials.json") {
+                            copyLocalCredentials()
+                        }
+                        Button("Codex · \(CodexAuthFileService.displayPath)") {
+                            copyCodexLogin()
+                        }
+                    } label: {
+                        Text(copyKeyFeedback ?? "Copy Key")
+                            .font(.caption)
+                    }
+                    // .button + .plain draws the label like the plain buttons beside it
+                    // (same font and color); .borderlessButton would use its own font.
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help("Copy this Mac's Claude or Codex login to the clipboard")
+                } else {
+                    Button {
+                        copyLocalCredentials()
+                    } label: {
+                        Text(copyKeyFeedback ?? "Copy Key")
+                    }
+                    .buttonStyle(.plain)
+                    .help("Copy the claudeAiOauth JSON from ~/.claude/.credentials.json to the clipboard")
+                }
+
+                Button {
+                    copyMachineToken()
+                } label: {
+                    Text(copyTokenFeedback ?? "Copy Token")
+                }
+                .buttonStyle(.plain)
+                .help("Copy the OAuth token applied on this Mac (\(ClaudeMachineTokenService.displayPath)) to the clipboard")
+            }
+
+            Spacer()
+
+            Button {
+                NSApplication.shared.terminate(nil)
+            } label: {
+                footerActionLabel("Quit", shortcut: "⌘Q", shortcutFirst: true)
+            }
+            .buttonStyle(.plain)
+            .keyboardShortcut("q", modifiers: .command)
+            .help("Quit (⌘Q)")
+        }
+        .font(.caption)
+        .padding(.horizontal, 12)
+        .padding(.top, 4)
+        .padding(.bottom, 12)
     }
 
     private func copyLocalCredentials() {

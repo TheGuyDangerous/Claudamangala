@@ -61,7 +61,7 @@ struct EditAccountSheet: View {
                     Button("Cancel") { onFinished() }
                         .buttonStyle(.plain)
                     Button("Save") { save() }
-                        .buttonStyle(.glass)
+                        .themedButtonStyle()
                         .disabled(!canSave)
                 }
             }
@@ -73,17 +73,36 @@ struct EditAccountSheet: View {
 
     @ViewBuilder
     private var codexEditor: some View {
-        Text("Codex login (auth.json)")
+        Text("Codex login JSON")
             .font(.subheadline.weight(.semibold))
 
-        CodexAuthField(accountsViewModel: accountsViewModel, jsonText: $codexJSONText, editingAccountId: account.id)
+        CodexJSONField(
+            accountsViewModel: accountsViewModel,
+            jsonText: $codexJSONText,
+            editingAccountId: account.id,
+            caption: "Edit the saved auth.json or paste a fresh one from \(CodexAuthFileService.displayPath).",
+            editorHeight: 160 ... 220
+        )
 
-        Button("Reset to saved") {
-            saveError = nil
-            codexJSONText = account.codexAuthJson ?? ""
+        HStack(spacing: 8) {
+            Button("Reset to saved") {
+                saveError = nil
+                codexJSONText = account.codexAuthJson ?? ""
+            }
+            .buttonStyle(.plain)
+            .font(.caption)
+
+            Button("Read current login") {
+                saveError = nil
+                switch CodexMachineLogin.current() {
+                case .login(let auth): codexJSONText = auth.rawJSON
+                case .none: saveError = "No login in \(CodexAuthFileService.displayPath)."
+                case .unreadable(let message): saveError = message
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.caption)
         }
-        .buttonStyle(.plain)
-        .font(.caption)
     }
 
     @ViewBuilder

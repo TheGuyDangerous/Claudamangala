@@ -10,128 +10,89 @@ func copyCodexMachineLoginToClipboard() -> String {
     return "Copied ✓"
 }
 
-/// Main page line: which Codex login this Mac's ChatGPT app and Codex CLI use.
-struct CodexMachineStatusRow: View {
-    @Bindable var accountsViewModel: AccountsViewModel
+/// "Found current login …" line, the same shape as Claude's "Found current session …".
+struct CodexLoginSummary: View {
+    let auth: CodexAuth
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "chevron.left.forwardslash.chevron.right")
-                .foregroundStyle(.secondary)
-            switch accountsViewModel.codexMachine {
-            case .login(let auth):
-                Text("Codex on this Mac:")
-                if let saved = accountsViewModel.codexMachineAccount {
-                    Text(saved.label)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                } else {
-                    Text(auth.email ?? "a login")
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Text("· not saved")
-                        .foregroundStyle(.orange)
-                        .help("This login isn't saved in Claudamangala. Add it with + → Codex to back it up and keep it refreshed.")
-                }
-            case .none:
-                Text("Codex on this Mac: signed out")
-                    .foregroundStyle(.secondary)
-            case .unreadable:
-                Text("Codex on this Mac: \(CodexAuthFileService.displayPath) can't be read")
-                    .foregroundStyle(.orange)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
-        }
-        .font(.caption)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(.primary.opacity(0.05))
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.green)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var text: String {
+        var who = [auth.email, auth.planType.map { $0.capitalized }].compactMap { $0 }.joined(separator: " · ")
+        if !who.isEmpty { who = " (\(who))" }
+        return "Found current login\(who), \(Self.expiry(auth))."
+    }
+
+    static func expiry(_ auth: CodexAuth) -> String {
+        guard let expires = auth.accessTokenExpiresAt else { return "no expiry" }
+        let minutes = Int(expires.timeIntervalSinceNow / 60)
+        if minutes <= 0 { return "expired (it refreshes on next use)" }
+        if minutes < 60 { return "expires in \(minutes)m" }
+        let hours = minutes / 60
+        if hours >= 24 { return "expires in \(hours / 24)d \(hours % 24)h" }
+        return "expires in \(hours)h \(minutes % 60)m"
+    }
+}
+
+/// Warns when a login is already saved: two saved copies would both get refreshed, and a
+/// Codex refresh token only works once.
+struct CodexDuplicateWarning: View {
+    @Bindable var accountsViewModel: AccountsViewModel
+    let auth: CodexAuth
+    var editingAccountId: String?
+
+    var body: some View {
+        if let duplicate = accountsViewModel.accounts.first(where: { $0.id != editingAccountId && $0.holdsCodexLogin(auth) }) {
+            Text("Already saved as \"\(duplicate.label)\". Saving the same login twice makes the copies refresh separately, and one of them stops working.")
+                .font(.caption)
+                .foregroundStyle(.orange)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
-/// Paste box for a Codex `auth.json`, shared by the Add and Edit panels.
-struct CodexAuthField: View {
+/// Paste box for a Codex `auth.json` (Add → Codex → JSON, and Edit), styled like Claude's JSON box.
+struct CodexJSONField: View {
     @Bindable var accountsViewModel: AccountsViewModel
     @Binding var jsonText: String
-    /// The account being edited, so its own login isn't reported as a duplicate.
     var editingAccountId: String?
-
-    @State private var machineText: String?
-
-    private var trimmed: String {
-        jsonText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
+    var caption = "Paste ~/.codex/auth.json."
+    var editorHeight: ClosedRange<CGFloat> = 120 ... 160
 
     private var parsed: Result<CodexAuth, Error>? {
-        guard !trimmed.isEmpty else { return nil }
+        guard !jsonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         do { return .success(try CodexAuth.parse(jsonText)) } catch { return .failure(error) }
     }
 
-    /// Another saved account that already holds this sign-in.
-    private var duplicate: ClaudeAccount? {
-        guard case .success(let auth)? = parsed else { return nil }
-        return accountsViewModel.accounts.first { $0.id != editingAccountId && $0.holdsCodexLogin(auth) }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Paste \(CodexAuthFileService.displayPath) (the ChatGPT app and Codex CLI share it). It's backed up in Firebase and refreshed by the pipeline a week after each refresh.")
+        Text(caption)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+        TextEditor(text: $jsonText)
+            .font(.system(.caption, design: .monospaced))
+            .frame(minHeight: editorHeight.lowerBound, maxHeight: editorHeight.upperBound)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
+            )
+
+        switch parsed {
+        case .success(let auth)?:
+            CodexDuplicateWarning(accountsViewModel: accountsViewModel, auth: auth, editingAccountId: editingAccountId)
+        case .failure(let error)?:
+            Text(error.localizedDescription)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
-
-            TextEditor(text: $jsonText)
-                .font(.system(.caption, design: .monospaced))
-                .frame(minHeight: 110, maxHeight: 150)
-                .overlay(
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
-                )
-
-            switch parsed {
-            case .success(let auth)?:
-                Text(summary(auth))
-                    .font(.caption)
-                    .foregroundStyle(.green)
-                    .fixedSize(horizontal: false, vertical: true)
-            case .failure(let error)?:
-                Text(error.localizedDescription)
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            case nil:
-                EmptyView()
-            }
-
-            if let duplicate {
-                Text("This login is already saved as \"\(duplicate.label)\". Saving it twice means two copies get refreshed, and one of them stops working.")
-                    .font(.caption)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-
-            if let machineText, machineText.trimmingCharacters(in: .whitespacesAndNewlines) != trimmed {
-                Button("Use this Mac's \(CodexAuthFileService.displayPath)") {
-                    jsonText = machineText
-                }
-                .buttonStyle(.plain)
-                .font(.caption)
-            }
+        case nil:
+            EmptyView()
         }
-        .onAppear {
-            machineText = CodexAuthFileService.readText()
-        }
-    }
-
-    private func summary(_ auth: CodexAuth) -> String {
-        var parts = ["Found a ChatGPT login"]
-        if let email = auth.email { parts.append(email) }
-        if let plan = auth.planType { parts.append(plan) }
-        return parts.joined(separator: " · ")
     }
 }
 
@@ -206,7 +167,7 @@ struct CodexApplyPanel: View {
                         if copyFeedback == message { copyFeedback = nil }
                     }
                 }
-                .buttonStyle(.glass)
+                .themedButtonStyle()
             }
             .font(.caption)
             .padding(10)
@@ -231,7 +192,7 @@ struct CodexApplyPanel: View {
                     Text(unsavedMachineLogin == nil ? "Apply" : "Replace & Apply")
                 }
             }
-            .buttonStyle(.glass)
+            .themedButtonStyle()
             .disabled(isApplying)
         }
     }
@@ -277,7 +238,7 @@ struct CodexApplyPanel: View {
                         Text("Restart ChatGPT")
                     }
                 }
-                .buttonStyle(.glass)
+                .themedButtonStyle()
                 .disabled(isRestarting)
             }
         }

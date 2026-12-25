@@ -9,6 +9,14 @@ private enum CredentialSource: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+private enum CodexCredentialSource: String, CaseIterable, Identifiable {
+    // Same names as Claude's sources: Session reads this Mac's login, JSON takes a paste.
+    case session = "Session"
+    case json = "JSON"
+
+    var id: String { rawValue }
+}
+
 private enum KeychainLoadState: Equatable {
     case idle
     case loading
@@ -25,6 +33,9 @@ struct AddAccountSheet: View {
     @State private var label = ""
     @State private var jsonText = ""
     @State private var codexJSONText = ""
+    @State private var codexSource: CodexCredentialSource = .session
+    @State private var codexSessionAuth: CodexAuth?
+    @State private var codexSessionState: KeychainLoadState = .idle
     @State private var tokenText = ""
     @State private var keychainCredentials: ClaudeOAuthCredentials?
     @State private var keychainLoadState: KeychainLoadState = .idle
@@ -47,15 +58,18 @@ struct AddAccountSheet: View {
             }
 
             if isAddingCodex {
-                CodexAuthField(accountsViewModel: accountsViewModel, jsonText: $codexJSONText)
+                FillSegmentedPicker(
+                    selection: $codexSource,
+                    options: CodexCredentialSource.allCases.map { (value: $0, title: $0.rawValue) }
+                )
+                .frame(maxWidth: .infinity)
+
+                codexSourceSection
             } else {
-                Picker("Source", selection: $source) {
-                    ForEach(CredentialSource.allCases) { option in
-                        Text(option.rawValue).tag(option)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .labelsHidden()
+                FillSegmentedPicker(
+                    selection: $source,
+                    options: CredentialSource.allCases.map { (value: $0, title: $0.rawValue) }
+                )
                 .frame(maxWidth: .infinity)
 
                 credentialSourceSection
@@ -84,7 +98,7 @@ struct AddAccountSheet: View {
                 Button("Cancel") { onFinished() }
                     .buttonStyle(.plain)
                 Button("Add") { addAccount() }
-                    .buttonStyle(.glass)
+                    .themedButtonStyle()
                     .disabled(!canAdd)
             }
         }
@@ -95,6 +109,68 @@ struct AddAccountSheet: View {
                 keychainLoadState = .idle
                 keychainCredentials = nil
             }
+        }
+    }
+
+    @ViewBuilder
+    private var codexSourceSection: some View {
+        switch codexSource {
+        case .session:
+            switch codexSessionState {
+            case .idle, .loading:
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Reads the ChatGPT app and Codex CLI login from \(CodexAuthFileService.displayPath) once.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Read current login") {
+                        loadCodexSession()
+                    }
+                    .themedButtonStyle()
+                }
+            case .loaded:
+                if let codexSessionAuth {
+                    CodexLoginSummary(auth: codexSessionAuth)
+                    CodexDuplicateWarning(accountsViewModel: accountsViewModel, auth: codexSessionAuth)
+                }
+            case .failed(let message):
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Try again") {
+                        loadCodexSession()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                }
+            }
+        case .json:
+            CodexJSONField(accountsViewModel: accountsViewModel, jsonText: $codexJSONText)
+        }
+    }
+
+    /// The login the Add button saves: the one read from this Mac, or the pasted one.
+    private var codexAuthToAdd: CodexAuth? {
+        switch codexSource {
+        case .session: return codexSessionState == .loaded ? codexSessionAuth : nil
+        case .json: return try? CodexAuth.parse(codexJSONText)
+        }
+    }
+
+    private func loadCodexSession() {
+        saveError = nil
+        switch CodexMachineLogin.current() {
+        case .login(let auth):
+            codexSessionAuth = auth
+            codexSessionState = .loaded
+        case .none:
+            codexSessionAuth = nil
+            codexSessionState = .failed("No login in \(CodexAuthFileService.displayPath). Sign in to the ChatGPT app or run `codex login` first.")
+        case .unreadable(let message):
+            codexSessionAuth = nil
+            codexSessionState = .failed(message)
         }
     }
 
@@ -111,7 +187,7 @@ struct AddAccountSheet: View {
                     Button("Read current session") {
                         loadKeychainCredentials()
                     }
-                    .buttonStyle(.glass)
+                    .themedButtonStyle()
                 }
             case .loading:
                 HStack(spacing: 8) {
@@ -164,7 +240,7 @@ struct AddAccountSheet: View {
             return false
         }
         if isAddingCodex {
-            return (try? CodexAuth.parse(codexJSONText)) != nil
+            return codexAuthToAdd != nil
         }
         switch source {
         case .keychain:
@@ -255,11 +331,8 @@ struct AddAccountSheet: View {
     }
 
     private func addCodexAccount() {
-        let auth: CodexAuth
-        do {
-            auth = try CodexAuth.parse(codexJSONText)
-        } catch {
-            saveError = error.localizedDescription
+        guard let auth = codexAuthToAdd else {
+            saveError = CodexAuthError.missingTokens.localizedDescription
             isSaving = false
             return
         }

@@ -79,6 +79,15 @@ struct CodexAuth: Equatable {
         (accessTokenExpiresAt?.timeIntervalSince1970 ?? 0) * 1000
     }
 
+    /// Same rule as the pipeline: a week after the last refresh (Codex itself waits 8 days),
+    /// or sooner if the 10-day access token is down to its last 3 days.
+    func isRefreshDue(now: Date = Date()) -> Bool {
+        guard let lastRefresh else { return true }
+        if now.timeIntervalSince(lastRefresh) >= 7 * 86_400 { return true }
+        if let expires = accessTokenExpiresAt, expires.timeIntervalSince(now) <= 3 * 86_400 { return true }
+        return false
+    }
+
     /// Whether this is the same sign-in as `other`, even after its tokens rotated.
     func isSameLogin(as other: CodexAuth) -> Bool {
         Self.sameLogin(

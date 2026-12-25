@@ -7,6 +7,10 @@ struct ClaudamangalaApp: App {
     @State private var updateViewModel = UpdateViewModel()
     @State private var localRefreshScheduler = LocalRefreshScheduler()
 
+    init() {
+        CodexPreferences.registerDefaults()
+    }
+
     var body: some Scene {
         MenuBarExtra {
             MenuBarContentView(

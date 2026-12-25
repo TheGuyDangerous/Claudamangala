@@ -63,6 +63,8 @@ struct AccountActionButtons: View {
     let onRefresh: () -> Void
     let onCopy: () -> Void
     let onApply: () -> Void
+    var applyTitle = "Apply"
+    var applyHelp = "Use this account on this Mac"
 
     var body: some View {
         liquidGlassCluster {
@@ -80,22 +82,23 @@ struct AccountActionButtons: View {
                             Text("Refresh")
                         }
                     }
-                    .buttonStyle(.glass)
+                    .themedButtonStyle()
                     .disabled(isRefreshing)
                 }
 
                 Button(action: onCopy) {
                     Text(justCopied ? "Copied ✓" : "Copy")
                 }
-                .buttonStyle(.glass)
+                .themedButtonStyle()
                 .disabled(isRefreshing)
                 .help(copyHelp)
 
                 Button(action: onApply) {
-                    Text(isJustApplied ? "Applied ✓" : "Apply")
+                    Text(isJustApplied ? "Applied ✓" : applyTitle)
                 }
-                .buttonStyle(.glass)
+                .themedButtonStyle()
                 .disabled(isRefreshing)
+                .help(applyHelp)
             }
         }
     }

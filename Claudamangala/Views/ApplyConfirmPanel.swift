@@ -89,7 +89,7 @@ struct ApplyConfirmPanel: View {
                         Text(isTokenConflict ? "Delete Token & Apply" : "Apply")
                     }
                 }
-                .buttonStyle(.glass)
+                .themedButtonStyle()
                 .disabled(isApplying)
             }
         }

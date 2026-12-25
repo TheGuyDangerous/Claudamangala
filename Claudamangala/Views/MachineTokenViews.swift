@@ -82,7 +82,7 @@ struct MachineTokenBackupRow: View {
                     if copyFeedback == message { copyFeedback = nil }
                 }
             }
-            .buttonStyle(.glass)
+            .themedButtonStyle()
         }
         .font(.caption)
         .padding(10)
@@ -125,7 +125,7 @@ struct RemoveMachineTokenPanel: View {
                 Button("Cancel") { onFinished() }
                     .buttonStyle(.plain)
                 Button("Remove Token") { remove() }
-                    .buttonStyle(.glass)
+                    .themedButtonStyle()
             }
         }
         .padding(16)

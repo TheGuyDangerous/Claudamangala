@@ -7,7 +7,11 @@ struct AccountRowView: View {
     let isRefreshing: Bool
     let isRefreshingUsage: Bool
     let isJustApplied: Bool
+    /// This Mac uses this account (Claude Code, or the ChatGPT app / Codex CLI).
+    let isActiveOnThisMac: Bool
     let onApply: () -> Void
+    /// Removes an applied OAuth token from this Mac (shown in place of Apply).
+    let onRemoveFromMac: () -> Void
     let onRefresh: () -> Void
     let onRefreshUsage: () -> Void
     let onEdit: () -> Void
@@ -20,33 +24,50 @@ struct AccountRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Circle()
                     .fill(account.isExpiringSoon ? Color.orange : Color.green)
                     .frame(width: 7, height: 7)
 
-                Text(account.label)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
+                // Name and its badges sit tighter than the row, so long names keep their room.
+                HStack(spacing: 4) {
+                    Text(account.label)
+                        .font(.body.weight(.semibold))
+                        .lineLimit(1)
+                        .layoutPriority(1)
 
-                if account.isOAuthToken {
-                    Image(systemName: "key.fill")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .help("OAuth token account: never refreshed")
+                    if account.isOAuthToken {
+                        Image(systemName: "key.fill")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .help("OAuth token account: never refreshed")
+                            .fixedSize()
+                    }
+
+                    if isActiveOnThisMac {
+                        // Small like the token key, so the account name keeps its room.
+                        Image(systemName: "laptopcomputer")
+                            .font(.caption)
+                            .foregroundStyle(.green)
+                            .help(account.isCodex
+                                ? "The ChatGPT app and Codex CLI on this Mac use this account"
+                                : "Claude Code on this Mac uses this account")
+                            .fixedSize()
+                    }
+
+                    if account.isCodex, let plan = account.planType {
+                        Text(plan.capitalized)
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Capsule().fill(.primary.opacity(0.08)))
+                            .help(account.email.map { "ChatGPT \(plan) · \($0)" } ?? "ChatGPT \(plan)")
+                            .fixedSize()
+                    }
                 }
 
-                if account.isCodex, let plan = account.planType {
-                    Text(plan.capitalized)
-                        .font(.caption2.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 1)
-                        .background(Capsule().fill(.primary.opacity(0.08)))
-                        .help(account.email.map { "ChatGPT \(plan) · \($0)" } ?? "ChatGPT \(plan)")
-                }
-
-                Spacer(minLength: 4)
+                Spacer(minLength: 0)
 
                 ToolbarIconCluster {
                     ToolbarIconButton(
@@ -123,21 +144,21 @@ struct AccountRowView: View {
                 justCopied: justCopied,
                 onRefresh: onRefresh,
                 onCopy: copyCredentials,
-                onApply: onApply
+                onApply: removesTokenFromMac ? onRemoveFromMac : onApply,
+                applyTitle: removesTokenFromMac ? "Remove" : "Apply",
+                applyHelp: removesTokenFromMac
+                    ? "Remove this token from this Mac; Claude Code goes back to ~/.claude/.credentials.json"
+                    : "Use this account on this Mac"
             )
         }
         .padding(12)
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [.primary.opacity(0.07), .primary.opacity(0.02)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        }
+        .themedCard()
         .padding(.vertical, 4)
+    }
+
+    /// An applied token always wins on this Mac, so its card offers to take it off instead.
+    private var removesTokenFromMac: Bool {
+        account.isOAuthToken && isActiveOnThisMac
     }
 
     private func metricBlock(title: String, value: String) -> some View {
