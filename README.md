@@ -4,7 +4,9 @@
 
 # Claudamangala
 
-A native **macOS menu-bar app** for managing Claude Code OAuth accounts stored in **Firebase Firestore**. Sign in, view token expiry, switch accounts onto this Mac (Keychain or `~/.claude/.credentials.json`), copy credentials, or request a per-account token refresh.
+A native **macOS menu-bar app** for managing **Claude Code** and **Codex** accounts stored in **Firebase Firestore**. Sign in, see each account's 5-hour and weekly limits and token expiry, switch an account onto this Mac (Claude: Keychain, `~/.claude/.credentials.json` or an OAuth token; Codex: `~/.codex/auth.json`, shared by the ChatGPT app and the Codex CLI), copy credentials, or refresh a token on demand.
+
+**Codex support** is new in 1.0.32: turn it on under Preferences → Accounts. See the [changelog](CHANGELOG.md) for what's new in each release.
 
 <p align="center">
   <img src="docs/screenshots/app.png" alt="Claudamangala account list" width="420">
@@ -28,7 +30,7 @@ A native **macOS menu-bar app** for managing Claude Code OAuth accounts stored i
 - **Launch at login** — optional toggle in Preferences
 - **Auto-update** — checks GitHub Releases for a newer DMG and can install to Applications
 - **Scheduled local refresh** — optional 1h / 2h / 4h / 6h automatic token refresh while the app is running
-- **Glass UI** — compact ~400px popup, no system blue accent
+- **Compact popup** — ~340pt wide, no system blue accent, in the theme you pick
 
 ## How it fits together
 
@@ -38,8 +40,10 @@ flowchart LR
     App[Claudamangala]
     KC[Keychain]
     File["~/.claude/.credentials.json"]
+    Codex["~/.codex/auth.json\n(ChatGPT app + Codex CLI)"]
     App --> KC
     App --> File
+    App <-->|Apply / sync| Codex
   end
 
   subgraph cloud["Cloud"]
@@ -54,9 +58,9 @@ flowchart LR
 
 | Piece | Role |
 |-------|------|
-| **Claudamangala** | Menu-bar UI — sign in, list accounts, apply / copy / refresh |
-| **Firestore** | Per-user nested accounts (`users/{uid}/claude_accounts`) |
-| **Refresh pipeline** | Background job that keeps OAuth tokens fresh (hosted separately; you configure it once) |
+| **Claudamangala** | Menu-bar UI — sign in, list Claude and Codex accounts, apply / copy / refresh |
+| **Firestore** | Per-user nested accounts (`users/{uid}/claude_accounts`); Codex accounts live there too, with `provider: "codex"` and the whole `auth.json` in `codexAuthJson` |
+| **Refresh pipeline** | Background job that keeps OAuth tokens fresh: Claude sessions before they expire, Codex logins a week after their last refresh (hosted separately; you configure it once). Without it, the app's automatic local refresh does the same from your Mac |
 
 ## Requirements
 
