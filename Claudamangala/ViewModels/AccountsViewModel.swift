@@ -23,6 +23,26 @@ final class AccountsViewModel {
     private(set) var menuDismissToken = 0
     var menuBarPinnedAccountId: String? = UsagePreferences.menuBarPinnedAccountId
 
+    /// The token in `~/.claude/oauth-token`, which this Mac's Claude Code uses
+    /// ahead of the saved login. Nil when this Mac runs on the saved login.
+    private(set) var machineToken: String? = ClaudeMachineTokenService.readToken()
+
+    /// The saved token account whose token is applied on this Mac, if any.
+    var machineTokenAccount: ClaudeAccount? {
+        guard let machineToken else { return nil }
+        return accounts.first { $0.isOAuthToken && $0.accessToken == machineToken }
+    }
+
+    func reloadMachineToken() {
+        machineToken = ClaudeMachineTokenService.readToken()
+    }
+
+    /// Deletes `~/.claude/oauth-token`: this Mac goes back to the saved login.
+    func removeMachineToken() throws {
+        try ClaudeMachineTokenService.removeToken()
+        reloadMachineToken()
+    }
+
     var menuBarUsageCaption: String? {
         guard
             let pinnedId = menuBarPinnedAccountId,
@@ -149,6 +169,45 @@ final class AccountsViewModel {
         await refreshAccounts()
     }
 
+    /// Saves a long-lived OAuth token as its own account. It is stored inactive and
+    /// marked `oauthToken`, so neither the refresh pipeline nor local refresh touch it.
+    func addTokenAccount(label: String, token: String) async throws {
+        guard let firestore else { return }
+
+        let docId = try await uniqueDocumentId(forLabel: label)
+        try await firestore.createAccount(
+            docId: docId,
+            label: label,
+            credentials: Self.tokenCredentials(token),
+            kind: .oauthToken
+        )
+        await refreshAccounts()
+    }
+
+    func updateTokenAccount(accountId: String, label: String, token: String) async throws {
+        guard let firestore else { return }
+        try await firestore.updateAccount(
+            accountId: accountId,
+            label: label,
+            credentials: Self.tokenCredentials(token),
+            kind: .oauthToken
+        )
+        usageByAccountId.removeValue(forKey: accountId)
+        await refreshAccounts()
+    }
+
+    private static func tokenCredentials(_ token: String) -> ClaudeOAuthCredentials {
+        ClaudeOAuthCredentials(
+            accessToken: token,
+            refreshToken: "",
+            expiresAt: 0,
+            scopes: ["user:inference"],
+            refreshTokenExpiresAt: nil,
+            subscriptionType: nil,
+            rateLimitTier: nil
+        )
+    }
+
     private func uniqueDocumentId(forLabel label: String) async throws -> String {
         guard let firestore else { return "account" }
 
@@ -165,6 +224,8 @@ final class AccountsViewModel {
     }
 
     func triggerRefresh(accountId: String?) async throws {
+        // Token accounts have nothing to refresh.
+        if accounts.first(where: { $0.id == accountId })?.isOAuthToken == true { return }
         switch RefreshPreferences.oauthRefreshMode(canUseCloudRefresh: canUseCloudRefresh) {
         case .cloud:
             try await triggerPipelineRefresh(accountId: accountId)
@@ -192,6 +253,7 @@ final class AccountsViewModel {
         defer { refreshingAccountIds.remove(accountId) }
 
         let account = try await firestore.fetchAccount(id: accountId)
+        guard !account.isOAuthToken else { return }
         let oauthConfig = try await OAuthConfigLoader.load(firestore: firestore)
 
         do {
@@ -226,7 +288,7 @@ final class AccountsViewModel {
             await refreshAccounts()
         }
 
-        for account in accounts {
+        for account in accounts where !account.isOAuthToken {
             if Task.isCancelled { return }
             guard let accountId = account.id else { continue }
             guard !refreshingAccountIds.contains(accountId) else { continue }
@@ -244,7 +306,23 @@ final class AccountsViewModel {
         return refreshingAccountIds.contains(accountId)
     }
 
-    func applyAccount(_ account: ClaudeAccount) async throws {
+    /// Applies an account to this Mac.
+    ///
+    /// A token account writes `~/.claude/oauth-token` and leaves the saved login alone.
+    /// A credentials account writes the saved login; if a token is applied, it would keep
+    /// winning, so the caller must pass `removingMachineToken: true` (after asking).
+    func applyAccount(_ account: ClaudeAccount, removingMachineToken: Bool = false) async throws {
+        if account.isOAuthToken {
+            try ClaudeMachineTokenService.writeToken(account.accessToken)
+            reloadMachineToken()
+            return
+        }
+
+        reloadMachineToken()
+        if machineToken != nil, !removingMachineToken {
+            throw ApplyAccountError.machineTokenPresent
+        }
+
         let credentials = ClaudeOAuthCredentials(
             accessToken: account.accessToken,
             refreshToken: account.refreshToken,
@@ -259,6 +337,11 @@ final class AccountsViewModel {
             try await KeychainService.writeCredentials(credentials)
         case .credentialsFile:
             try await ClaudeCredentialsFileService.writeCredentials(credentials)
+        }
+
+        // Only after the login is written, so a failed write never leaves this Mac with neither.
+        if removingMachineToken {
+            try removeMachineToken()
         }
     }
 
@@ -275,6 +358,7 @@ final class AccountsViewModel {
 
     func menuDidOpen() {
         menuIsOpen = true
+        reloadMachineToken()
         scheduleMenuFetch()
     }
 
@@ -391,6 +475,17 @@ final class AccountsViewModel {
             return
         }
         canUseCloudRefresh = await firestore.checkCloudRefreshAccess()
+    }
+}
+
+enum ApplyAccountError: Error, LocalizedError {
+    case machineTokenPresent
+
+    var errorDescription: String? {
+        switch self {
+        case .machineTokenPresent:
+            return "An OAuth token is applied on this Mac and would override this login. Delete the token first."
+        }
     }
 }
 

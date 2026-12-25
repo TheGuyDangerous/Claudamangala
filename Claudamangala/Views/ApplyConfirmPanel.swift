@@ -23,22 +23,55 @@ struct ApplyConfirmPanel: View {
         }
     }
 
+    /// The token applied on this Mac, when it is not the one this Apply writes.
+    private var otherMachineToken: String? {
+        guard let token = accountsViewModel.machineToken else { return nil }
+        if account.isOAuthToken, token == account.accessToken { return nil }
+        return token
+    }
+
+    /// Applying a JSON login while a token is applied: the token would keep winning.
+    private var isTokenConflict: Bool {
+        !account.isOAuthToken && otherMachineToken != nil
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            PanelBackHeader(title: "Switch Account", onBack: onFinished)
+            PanelBackHeader(
+                title: isTokenConflict ? "Token Already Exists" : "Switch Account",
+                onBack: onFinished
+            )
 
-            Text("Switch to \"\(account.label)\"?")
-                .font(.body)
+            if isTokenConflict {
+                Text("An OAuth token is applied on this Mac, and Claude Code always uses it before the saved login. Override it with \"\(account.label)\"'s JSON?")
+                    .font(.body)
+                    .fixedSize(horizontal: false, vertical: true)
 
-            Text(applyDestinationCopy)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+                MachineTokenBackupRow(accountsViewModel: accountsViewModel)
+
+                Text("Delete Token & Apply removes \(ClaudeMachineTokenService.displayPath), then: \(applyDestinationCopy)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("Switch to \"\(account.label)\"?")
+                    .font(.body)
+
+                Text(account.isOAuthToken ? tokenApplyCopy : applyDestinationCopy)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if account.isOAuthToken, otherMachineToken != nil {
+                    MachineTokenBackupRow(accountsViewModel: accountsViewModel)
+                }
+            }
 
             if let applyError {
                 Text(applyError)
                     .font(.caption)
                     .foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack {
@@ -53,7 +86,7 @@ struct ApplyConfirmPanel: View {
                     if isApplying {
                         ProgressView().controlSize(.small)
                     } else {
-                        Text("Apply")
+                        Text(isTokenConflict ? "Delete Token & Apply" : "Apply")
                     }
                 }
                 .buttonStyle(.glass)
@@ -62,16 +95,24 @@ struct ApplyConfirmPanel: View {
         }
         .padding(16)
         .frame(width: 320)
+        .onAppear {
+            accountsViewModel.reloadMachineToken()
+        }
+    }
+
+    private var tokenApplyCopy: String {
+        "This writes the token to \(ClaudeMachineTokenService.displayPath). Claude Code on this Mac (new terminals, the cmux Chief) uses it instead of the saved login, which stays as it is. Restart open sessions to pick it up."
     }
 
     private func apply() {
         guard !isApplying else { return }
         isApplying = true
         applyError = nil
+        let removingMachineToken = isTokenConflict
 
         Task {
             do {
-                try await accountsViewModel.applyAccount(account)
+                try await accountsViewModel.applyAccount(account, removingMachineToken: removingMachineToken)
                 await MainActor.run {
                     onSuccess(account.id ?? account.label)
                     onFinished()

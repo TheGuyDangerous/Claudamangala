@@ -29,6 +29,13 @@ struct AccountRowView: View {
                     .font(.body.weight(.semibold))
                     .lineLimit(1)
 
+                if account.isOAuthToken {
+                    Image(systemName: "key.fill")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .help("OAuth token account: never refreshed")
+                }
+
                 Spacer(minLength: 4)
 
                 ToolbarIconCluster {
@@ -51,7 +58,7 @@ struct AccountRowView: View {
 
             HStack(spacing: 12) {
                 metricBlock(title: "Session", value: account.expiresInDescription)
-                metricBlock(title: "Refresh", value: account.lastRefreshStatus)
+                metricBlock(title: "Refresh", value: account.refreshStatusDescription)
             }
             .padding(.top, 6)
 
@@ -95,6 +102,10 @@ struct AccountRowView: View {
             }
 
             AccountActionButtons(
+                showsRefresh: !account.isOAuthToken,
+                copyHelp: account.isOAuthToken
+                    ? "Copy the OAuth token to the clipboard"
+                    : "Copy credentials JSON to clipboard",
                 isRefreshing: isRefreshing,
                 isJustApplied: isJustApplied,
                 justCopied: justCopied,
@@ -130,9 +141,9 @@ struct AccountRowView: View {
 
     private func copyCredentials() {
         do {
-            let json = try account.credentialsClipboardJSON()
+            let text = try account.clipboardText()
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(json, forType: .string)
+            NSPasteboard.general.setString(text, forType: .string)
             justCopied = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                 justCopied = false

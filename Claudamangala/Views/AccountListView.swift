@@ -19,6 +19,7 @@ private enum AccountPanel: Equatable {
     case edit(account: ClaudeAccount)
     case delete(account: ClaudeAccount)
     case apply(account: ClaudeAccount)
+    case removeMachineToken
 }
 
 struct AccountListView: View {
@@ -75,6 +76,10 @@ struct AccountListView: View {
                         }
                     }
                 )
+            case .removeMachineToken:
+                RemoveMachineTokenPanel(accountsViewModel: accountsViewModel) {
+                    panel = .list
+                }
             }
         }
         .onChange(of: accountsViewModel.menuDismissToken) { _, _ in
@@ -102,6 +107,10 @@ struct AccountListView: View {
                         panel = .add
                     }
                 }
+            }
+
+            MachineTokenStatusRow(accountsViewModel: accountsViewModel) {
+                panel = .removeMachineToken
             }
 
             if accountsViewModel.accounts.isEmpty {

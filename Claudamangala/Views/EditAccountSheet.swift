@@ -7,6 +7,7 @@ struct EditAccountSheet: View {
 
     @State private var label: String
     @State private var jsonText: String
+    @State private var tokenText: String
     @State private var isSaving = false
     @State private var saveError: String?
 
@@ -20,8 +21,9 @@ struct EditAccountSheet: View {
         self.onFinished = onFinished
         _label = State(initialValue: account.label)
         _jsonText = State(
-            initialValue: (try? account.credentialsClipboardJSON()) ?? ""
+            initialValue: account.isOAuthToken ? "" : ((try? account.credentialsClipboardJSON()) ?? "")
         )
+        _tokenText = State(initialValue: account.isOAuthToken ? account.accessToken : "")
     }
 
     var body: some View {
@@ -38,40 +40,10 @@ struct EditAccountSheet: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Text("Credentials JSON")
-                    .font(.subheadline.weight(.semibold))
-
-                Text("Edit the saved OAuth tokens or paste a fresh export from Claude Code.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                TextEditor(text: $jsonText)
-                    .font(.system(.caption, design: .monospaced))
-                    .frame(minHeight: 160, maxHeight: 220)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 6)
-                            .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
-                    )
-
-                HStack(spacing: 8) {
-                    Button("Reset to saved") {
-                        resetJSONToSaved()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-
-                    Button("Read current session") {
-                        loadKeychainCredentials()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.caption)
-                }
-
-                if parsedCredentials == nil, !jsonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    Text("JSON must include accessToken, refreshToken, expiresAt, and scopes.")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                if account.isOAuthToken {
+                    tokenEditor
+                } else {
+                    jsonEditor
                 }
 
                 if let saveError {
@@ -95,6 +67,60 @@ struct EditAccountSheet: View {
         .frame(minHeight: 360, maxHeight: 460)
     }
 
+    @ViewBuilder
+    private var tokenEditor: some View {
+        Text("OAuth token")
+            .font(.subheadline.weight(.semibold))
+
+        OAuthTokenField(tokenText: $tokenText)
+
+        Button("Reset to saved") {
+            saveError = nil
+            tokenText = account.accessToken
+        }
+        .buttonStyle(.plain)
+        .font(.caption)
+    }
+
+    @ViewBuilder
+    private var jsonEditor: some View {
+        Text("Credentials JSON")
+            .font(.subheadline.weight(.semibold))
+
+        Text("Edit the saved OAuth tokens or paste a fresh export from Claude Code.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+        TextEditor(text: $jsonText)
+            .font(.system(.caption, design: .monospaced))
+            .frame(minHeight: 160, maxHeight: 220)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
+            )
+
+        HStack(spacing: 8) {
+            Button("Reset to saved") {
+                resetJSONToSaved()
+            }
+            .buttonStyle(.plain)
+            .font(.caption)
+
+            Button("Read current session") {
+                loadKeychainCredentials()
+            }
+            .buttonStyle(.plain)
+            .font(.caption)
+        }
+
+        if parsedCredentials == nil, !jsonText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            Text("JSON must include accessToken, refreshToken, expiresAt, and scopes.")
+                .font(.caption)
+                .foregroundStyle(.orange)
+        }
+    }
+
     private var parsedCredentials: ClaudeOAuthCredentials? {
         try? ClaudeOAuthCredentials.parse(importedJSON: jsonText)
     }
@@ -102,7 +128,11 @@ struct EditAccountSheet: View {
     private var canSave: Bool {
         guard !isSaving else { return false }
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
-        return !trimmedLabel.isEmpty && parsedCredentials != nil
+        guard !trimmedLabel.isEmpty else { return false }
+        if account.isOAuthToken {
+            return (try? OAuthTokenInput.normalize(tokenText)) != nil
+        }
+        return parsedCredentials != nil
     }
 
     private func resetJSONToSaved() {
@@ -149,6 +179,11 @@ struct EditAccountSheet: View {
         let trimmedLabel = label.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedLabel.isEmpty else { return }
 
+        if account.isOAuthToken {
+            saveToken(accountId: accountId, label: trimmedLabel)
+            return
+        }
+
         let credentials: ClaudeOAuthCredentials
         do {
             credentials = try ClaudeOAuthCredentials.parse(importedJSON: jsonText)
@@ -166,6 +201,35 @@ struct EditAccountSheet: View {
                     accountId: accountId,
                     label: trimmedLabel,
                     credentials: credentials
+                )
+                await MainActor.run { onFinished() }
+            } catch {
+                await MainActor.run {
+                    saveError = error.localizedDescription
+                    isSaving = false
+                }
+            }
+        }
+    }
+
+    private func saveToken(accountId: String, label: String) {
+        let token: String
+        do {
+            token = try OAuthTokenInput.normalize(tokenText)
+        } catch {
+            saveError = error.localizedDescription
+            return
+        }
+
+        isSaving = true
+        saveError = nil
+
+        Task {
+            do {
+                try await accountsViewModel.updateTokenAccount(
+                    accountId: accountId,
+                    label: label,
+                    token: token
                 )
                 await MainActor.run { onFinished() }
             } catch {

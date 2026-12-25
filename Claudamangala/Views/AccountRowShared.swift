@@ -54,6 +54,9 @@ struct UsageMeterBar: View {
 }
 
 struct AccountActionButtons: View {
+    /// Token accounts have nothing to refresh, so they hide the button.
+    let showsRefresh: Bool
+    let copyHelp: String
     let isRefreshing: Bool
     let isJustApplied: Bool
     let justCopied: Bool
@@ -66,25 +69,27 @@ struct AccountActionButtons: View {
             HStack(spacing: 8) {
                 Spacer()
 
-                Button(action: onRefresh) {
-                    if isRefreshing {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.mini)
-                            Text("Refreshing…")
+                if showsRefresh {
+                    Button(action: onRefresh) {
+                        if isRefreshing {
+                            HStack(spacing: 6) {
+                                ProgressView().controlSize(.mini)
+                                Text("Refreshing…")
+                            }
+                        } else {
+                            Text("Refresh")
                         }
-                    } else {
-                        Text("Refresh")
                     }
+                    .buttonStyle(.glass)
+                    .disabled(isRefreshing)
                 }
-                .buttonStyle(.glass)
-                .disabled(isRefreshing)
 
                 Button(action: onCopy) {
                     Text(justCopied ? "Copied ✓" : "Copy")
                 }
                 .buttonStyle(.glass)
                 .disabled(isRefreshing)
-                .help("Copy credentials JSON to clipboard")
+                .help(copyHelp)
 
                 Button(action: onApply) {
                     Text(isJustApplied ? "Applied ✓" : "Apply")

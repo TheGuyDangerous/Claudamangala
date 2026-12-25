@@ -243,7 +243,8 @@ struct FirestoreRESTService {
     func updateAccount(
         accountId: String,
         label: String,
-        credentials: ClaudeOAuthCredentials
+        credentials: ClaudeOAuthCredentials,
+        kind: AccountKind = .credentials
     ) async throws {
         let now = FirestoreValue.timestamp()
         let body: [String: Any] = [
@@ -253,7 +254,9 @@ struct FirestoreRESTService {
                 "refreshToken": FirestoreValue.string(credentials.refreshToken),
                 "expiresAt": FirestoreValue.number(credentials.expiresAt),
                 "scopes": FirestoreValue.stringArray(credentials.scopes),
-                "active": FirestoreValue.bool(true),
+                "kind": FirestoreValue.string(kind.rawValue),
+                // The refresh pipeline only loads active accounts: token accounts stay out of it.
+                "active": FirestoreValue.bool(kind != .oauthToken),
                 "lastRefreshStatus": FirestoreValue.string("never"),
                 "lastError": FirestoreValue.null(),
                 "consecutiveFailures": FirestoreValue.integer(0),
@@ -270,6 +273,7 @@ struct FirestoreRESTService {
                 "refreshToken",
                 "expiresAt",
                 "scopes",
+                "kind",
                 "active",
                 "lastRefreshStatus",
                 "lastError",
@@ -393,7 +397,8 @@ struct FirestoreRESTService {
     func createAccount(
         docId: String,
         label: String,
-        credentials: ClaudeOAuthCredentials
+        credentials: ClaudeOAuthCredentials,
+        kind: AccountKind = .credentials
     ) async throws {
         guard !ownerUid.isEmpty else {
             throw FirestoreRESTError.permissionDenied
@@ -408,7 +413,9 @@ struct FirestoreRESTService {
                 "refreshToken": FirestoreValue.string(credentials.refreshToken),
                 "expiresAt": FirestoreValue.number(credentials.expiresAt),
                 "scopes": FirestoreValue.stringArray(credentials.scopes),
-                "active": FirestoreValue.bool(true),
+                "kind": FirestoreValue.string(kind.rawValue),
+                // The refresh pipeline only loads active accounts: token accounts stay out of it.
+                "active": FirestoreValue.bool(kind != .oauthToken),
                 "lastRefreshStatus": FirestoreValue.string("never"),
                 "lastError": FirestoreValue.null(),
                 "consecutiveFailures": FirestoreValue.integer(0),
@@ -459,6 +466,7 @@ struct FirestoreRESTService {
         else { return nil }
 
         let active = FirestoreValue.boolValue(fields["active"]) ?? true
+        let kind = FirestoreValue.stringValue(fields["kind"]).flatMap(AccountKind.init(rawValue:)) ?? .credentials
         let lastRefreshStatus = FirestoreValue.stringValue(fields["lastRefreshStatus"]) ?? "never"
 
         return ClaudeAccount(
@@ -480,7 +488,8 @@ struct FirestoreRESTService {
             weeklyAvailable: FirestoreValue.numberValue(fields["weeklyAvailable"]),
             fiveHourResetsAt: FirestoreValue.dateValue(fields["fiveHourResetsAt"]),
             weeklyResetsAt: FirestoreValue.dateValue(fields["weeklyResetsAt"]),
-            usageUpdatedAt: FirestoreValue.dateValue(fields["usageUpdatedAt"])
+            usageUpdatedAt: FirestoreValue.dateValue(fields["usageUpdatedAt"]),
+            kind: kind
         )
     }
 

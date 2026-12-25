@@ -3,6 +3,7 @@ import SwiftUI
 private enum CredentialSource: String, CaseIterable, Identifiable {
     case keychain = "Current session"
     case json = "Paste JSON"
+    case oauthToken = "OAuth token"
 
     var id: String { rawValue }
 }
@@ -21,6 +22,7 @@ struct AddAccountSheet: View {
     @State private var source: CredentialSource = .keychain
     @State private var label = ""
     @State private var jsonText = ""
+    @State private var tokenText = ""
     @State private var keychainCredentials: ClaudeOAuthCredentials?
     @State private var keychainLoadState: KeychainLoadState = .idle
     @State private var isSaving = false
@@ -69,7 +71,7 @@ struct AddAccountSheet: View {
         .padding(16)
         .frame(width: 340)
         .onChange(of: source) { _, newSource in
-            if newSource == .json {
+            if newSource != .keychain {
                 keychainLoadState = .idle
                 keychainCredentials = nil
             }
@@ -128,6 +130,8 @@ struct AddAccountSheet: View {
                     RoundedRectangle(cornerRadius: 6)
                         .stroke(Color.secondary.opacity(0.35), lineWidth: 1)
                 )
+        case .oauthToken:
+            OAuthTokenField(tokenText: $tokenText)
         }
     }
 
@@ -140,6 +144,8 @@ struct AddAccountSheet: View {
             return keychainLoadState == .loaded && keychainCredentials != nil
         case .json:
             return parsedJSONCredentials != nil
+        case .oauthToken:
+            return (try? OAuthTokenInput.normalize(tokenText)) != nil
         }
     }
 
@@ -156,6 +162,9 @@ struct AddAccountSheet: View {
             return keychainCredentials
         case .json:
             return try ClaudeOAuthCredentials.parse(importedJSON: jsonText)
+        case .oauthToken:
+            // Token accounts are saved by addTokenAccount, not as credentials.
+            throw OAuthTokenInputError.invalid
         }
     }
 
@@ -186,6 +195,11 @@ struct AddAccountSheet: View {
         isSaving = true
         saveError = nil
 
+        if source == .oauthToken {
+            addTokenAccount()
+            return
+        }
+
         let credentials: ClaudeOAuthCredentials
         do {
             credentials = try resolvedCredentials()
@@ -208,11 +222,87 @@ struct AddAccountSheet: View {
         }
     }
 
+    private func addTokenAccount() {
+        let token: String
+        do {
+            token = try OAuthTokenInput.normalize(tokenText)
+        } catch {
+            saveError = error.localizedDescription
+            isSaving = false
+            return
+        }
+
+        Task {
+            do {
+                try await accountsViewModel.addTokenAccount(label: label, token: token)
+                await MainActor.run { onFinished() }
+            } catch {
+                await MainActor.run {
+                    saveError = error.localizedDescription
+                    isSaving = false
+                }
+            }
+        }
+    }
+
     private func expiresDescription(_ expiresAt: Double) -> String {
         let remainingMs = expiresAt - Date().timeIntervalSince1970 * 1000
         if remainingMs <= 0 { return "already (expired)" }
         let minutes = Int(remainingMs / 60_000)
         if minutes < 60 { return "in \(minutes)m" }
         return "in \(minutes / 60)h \(minutes % 60)m"
+    }
+}
+
+/// Paste box for a long-lived OAuth token, shared by the Add and Edit panels.
+struct OAuthTokenField: View {
+    @Binding var tokenText: String
+
+    @State private var machineToken: String?
+
+    private var trimmed: String {
+        tokenText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var validationMessage: String? {
+        guard !trimmed.isEmpty else { return nil }
+        do {
+            _ = try OAuthTokenInput.normalize(tokenText)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Paste the long-lived token from `claude setup-token` (sk-ant-oat…). It is backed up in Firebase but never sent to the refresh pipeline.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            TextField("sk-ant-oat01-…", text: $tokenText, axis: .vertical)
+                .font(.system(.caption, design: .monospaced))
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(2 ... 4)
+
+            if let validationMessage {
+                Text(validationMessage)
+                    .font(.caption)
+                    .foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            if let machineToken, machineToken != trimmed {
+                Button("Use the token applied on this Mac") {
+                    tokenText = machineToken
+                }
+                .buttonStyle(.plain)
+                .font(.caption)
+            }
+        }
+        .onAppear {
+            machineToken = ClaudeMachineTokenService.readToken()
+        }
     }
 }

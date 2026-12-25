@@ -7,6 +7,7 @@ struct MenuBarContentView: View {
     let localRefreshScheduler: LocalRefreshScheduler
 
     @State private var copyKeyFeedback: String?
+    @State private var copyTokenFeedback: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -43,13 +44,23 @@ struct MenuBarContentView: View {
 
                     Spacer()
 
-                    Button {
-                        copyLocalCredentials()
-                    } label: {
-                        Text(copyKeyFeedback ?? "Copy Key")
+                    HStack(spacing: 14) {
+                        Button {
+                            copyLocalCredentials()
+                        } label: {
+                            Text(copyKeyFeedback ?? "Copy Key")
+                        }
+                        .buttonStyle(.plain)
+                        .help("Copy the claudeAiOauth JSON from ~/.claude/.credentials.json to the clipboard")
+
+                        Button {
+                            copyMachineToken()
+                        } label: {
+                            Text(copyTokenFeedback ?? "Copy Token")
+                        }
+                        .buttonStyle(.plain)
+                        .help("Copy the OAuth token applied on this Mac (\(ClaudeMachineTokenService.displayPath)) to the clipboard")
                     }
-                    .buttonStyle(.plain)
-                    .help("Copy the claudeAiOauth JSON from ~/.claude/.credentials.json to the clipboard")
 
                     Spacer()
 
@@ -115,6 +126,16 @@ struct MenuBarContentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
             if copyKeyFeedback == message {
                 copyKeyFeedback = nil
+            }
+        }
+    }
+
+    private func copyMachineToken() {
+        let message = copyMachineTokenToClipboard()
+        copyTokenFeedback = message
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+            if copyTokenFeedback == message {
+                copyTokenFeedback = nil
             }
         }
     }
