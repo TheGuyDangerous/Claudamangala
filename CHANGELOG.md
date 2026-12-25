@@ -4,6 +4,14 @@ Everything that changed in Claudamangala, newest first. Each version ships as a 
 [GitHub Releases](https://github.com/TheGuyDangerous/Claudamangala/releases), and the app can
 install updates itself (Preferences → Updates).
 
+## 1.0.34 — One meaning for green
+*25 Dec 2026*
+
+**Improved**
+- The laptop icon that marks the account this Mac uses is now the same quiet grey as the
+  token key and the plan badge. On a card, green means one thing only: the status dot next
+  to the name, which tells you whether the login is alive.
+
 ## 1.0.33 — Frosted, and settings for each account type
 *25 Dec 2026*
 

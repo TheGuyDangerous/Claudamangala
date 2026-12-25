@@ -46,9 +46,11 @@ struct AccountRowView: View {
 
                     if isActiveOnThisMac {
                         // Small like the token key, so the account name keeps its room.
+                        // Secondary like the key and the plan badge: on a card, green is only the
+                        // status dot (is this login alive), so it never means two things.
                         Image(systemName: "laptopcomputer")
                             .font(.caption)
-                            .foregroundStyle(.green)
+                            .foregroundStyle(.secondary)
                             .help(account.isCodex
                                 ? "The ChatGPT app and Codex CLI on this Mac use this account"
                                 : "Claude Code on this Mac uses this account")
