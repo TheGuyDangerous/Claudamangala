@@ -109,6 +109,8 @@ struct PreferencesPanel: View {
                     isOn: $installUpdatesAutomatically
                 )
 
+                FileModePreferenceSection()
+
                 Text("Apply")
                     .font(.subheadline.weight(.semibold))
 
