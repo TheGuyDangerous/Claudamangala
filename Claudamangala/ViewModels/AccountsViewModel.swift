@@ -24,7 +24,7 @@ final class AccountsViewModel {
     var menuBarPinnedAccountId: String? = UsagePreferences.menuBarPinnedAccountId
 
     /// The token in `~/.claude/oauth-token`, which this Mac's Claude Code uses
-    /// ahead of the saved login. Nil when this Mac runs on the saved login.
+    /// ahead of `~/.claude/.credentials.json`. Nil when there is no token.
     private(set) var machineToken: String? = ClaudeMachineTokenService.readToken()
 
     /// The saved token account whose token is applied on this Mac, if any.
@@ -37,7 +37,7 @@ final class AccountsViewModel {
         machineToken = ClaudeMachineTokenService.readToken()
     }
 
-    /// Deletes `~/.claude/oauth-token`: this Mac goes back to the saved login.
+    /// Deletes `~/.claude/oauth-token`: this Mac goes back to `~/.claude/.credentials.json`.
     func removeMachineToken() throws {
         try ClaudeMachineTokenService.removeToken()
         reloadMachineToken()
@@ -308,8 +308,8 @@ final class AccountsViewModel {
 
     /// Applies an account to this Mac.
     ///
-    /// A token account writes `~/.claude/oauth-token` and leaves the saved login alone.
-    /// A credentials account writes the saved login; if a token is applied, it would keep
+    /// A token account writes `~/.claude/oauth-token` and leaves `~/.claude/.credentials.json` alone.
+    /// A credentials account writes its login (Keychain or the credentials file); if a token is applied, it would keep
     /// winning, so the caller must pass `removingMachineToken: true` (after asking).
     func applyAccount(_ account: ClaudeAccount, removingMachineToken: Bool = false) async throws {
         if account.isOAuthToken {

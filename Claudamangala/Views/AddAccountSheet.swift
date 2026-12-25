@@ -1,9 +1,10 @@
 import SwiftUI
 
 private enum CredentialSource: String, CaseIterable, Identifiable {
-    case keychain = "Current session"
-    case json = "Paste JSON"
-    case oauthToken = "OAuth token"
+    // Short labels: three segments must fit the 308pt-wide panel.
+    case keychain = "Session"
+    case json = "JSON"
+    case oauthToken = "OAuth Token"
 
     var id: String { rawValue }
 }
@@ -38,6 +39,8 @@ struct AddAccountSheet: View {
                 }
             }
             .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(maxWidth: .infinity)
 
             credentialSourceSection
 
@@ -276,7 +279,7 @@ struct OAuthTokenField: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("Paste the long-lived token from `claude setup-token` (sk-ant-oat…). It is backed up in Firebase but never sent to the refresh pipeline.")
+            Text("Paste the token from `claude setup-token` (sk-ant-oat…). It's backed up in Firebase and never refreshed.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

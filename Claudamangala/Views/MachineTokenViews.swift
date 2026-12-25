@@ -10,7 +10,8 @@ func copyMachineTokenToClipboard() -> String {
     return "Copied ✓"
 }
 
-/// Main page line: what Claude Code on this Mac signs in with, and a way to remove the token.
+/// Main page line: what Claude Code on this Mac signs in with (the OAuth token, or
+/// ~/.claude/.credentials.json when there is none), and a way to remove the token.
 struct MachineTokenStatusRow: View {
     @Bindable var accountsViewModel: AccountsViewModel
     let onRemove: () -> Void
@@ -20,7 +21,7 @@ struct MachineTokenStatusRow: View {
             if accountsViewModel.machineToken != nil {
                 Image(systemName: "key.fill")
                     .foregroundStyle(.secondary)
-                Text("This Mac uses an OAuth token")
+                Text("Claude on this Mac: OAuth token")
                 if let saved = accountsViewModel.machineTokenAccount {
                     Text("· \(saved.label)")
                         .foregroundStyle(.secondary)
@@ -33,11 +34,11 @@ struct MachineTokenStatusRow: View {
                 Spacer(minLength: 4)
                 Button("Remove", action: onRemove)
                     .buttonStyle(.plain)
-                    .help("Delete \(ClaudeMachineTokenService.displayPath) and go back to the saved login")
+                    .help("Delete \(ClaudeMachineTokenService.displayPath); Claude goes back to ~/.claude/.credentials.json")
             } else {
                 Image(systemName: "person.crop.circle")
                     .foregroundStyle(.secondary)
-                Text("This Mac uses the saved login")
+                Text("Claude on this Mac: credentials.json")
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 0)
             }
@@ -106,7 +107,7 @@ struct RemoveMachineTokenPanel: View {
             Text("Remove the OAuth token from this Mac?")
                 .font(.body)
 
-            Text("This deletes \(ClaudeMachineTokenService.displayPath). Claude Code goes back to the saved login in ~/.claude/.credentials.json. Sessions already open keep the token until you restart them.")
+            Text("This deletes \(ClaudeMachineTokenService.displayPath). Claude Code goes back to ~/.claude/.credentials.json. Sessions already open keep the token until you restart them.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)

@@ -4,7 +4,7 @@ import Foundation
 /// The machine-wide OAuth token file, `~/.claude/oauth-token`.
 ///
 /// When the file exists, `~/.local/bin/claude` and `~/.zprofile` export it as
-/// `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code prefers over the saved login in
+/// `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code prefers over the login in
 /// `~/.claude/.credentials.json`. Deleting the file puts this Mac back on that login.
 enum ClaudeMachineTokenService {
     static var fileURL: URL {

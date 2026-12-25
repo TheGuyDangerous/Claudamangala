@@ -43,13 +43,13 @@ struct ApplyConfirmPanel: View {
             )
 
             if isTokenConflict {
-                Text("An OAuth token is applied on this Mac, and Claude Code always uses it before the saved login. Override it with \"\(account.label)\"'s JSON?")
+                Text("An OAuth token is applied on this Mac, and Claude Code always uses it before ~/.claude/.credentials.json. Override it with the \"\(account.label)\" JSON?")
                     .font(.body)
                     .fixedSize(horizontal: false, vertical: true)
 
                 MachineTokenBackupRow(accountsViewModel: accountsViewModel)
 
-                Text("Delete Token & Apply removes \(ClaudeMachineTokenService.displayPath), then: \(applyDestinationCopy)")
+                Text("Delete Token & Apply removes \(ClaudeMachineTokenService.displayPath) first. \(applyDestinationCopy)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -101,7 +101,7 @@ struct ApplyConfirmPanel: View {
     }
 
     private var tokenApplyCopy: String {
-        "This writes the token to \(ClaudeMachineTokenService.displayPath). Claude Code on this Mac (new terminals, the cmux Chief) uses it instead of the saved login, which stays as it is. Restart open sessions to pick it up."
+        "This writes the token to \(ClaudeMachineTokenService.displayPath). Claude Code on this Mac (new terminals, the cmux Chief) uses it instead of ~/.claude/.credentials.json, which stays as it is. Restart open sessions to pick it up."
     }
 
     private func apply() {
