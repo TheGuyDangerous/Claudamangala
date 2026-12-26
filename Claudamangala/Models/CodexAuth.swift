@@ -1,23 +1,13 @@
 import Foundation
 
-/// A Codex login: the contents of `~/.codex/auth.json`, which the ChatGPT app and the
-/// Codex CLI share. The JSON text is kept as it was written, so fields Codex adds in
-/// later versions survive being saved, synced and applied.
-///
-/// Codex refresh tokens are single-use: each refresh returns a new one and the old one
-/// stops working. Two copies of one login must never both be refreshed.
 struct CodexAuth: Equatable {
-    /// The auth.json text.
     let rawJSON: String
 
     let accessToken: String
     let refreshToken: String
     let idToken: String
-    /// `tokens.account_id`: the ChatGPT workspace.
     let accountId: String?
-    /// `tokens.login_owner_id`: one completed sign-in. Token rotation keeps it.
     let loginOwnerId: String?
-    /// `last_refresh` as written, and parsed.
     let lastRefreshRaw: String?
     let lastRefresh: Date?
 
@@ -29,7 +19,6 @@ struct CodexAuth: Equatable {
         lhs.rawJSON == rhs.rawJSON
     }
 
-    /// Parses a pasted or read `auth.json`. Only ChatGPT logins are accepted.
     static func parse(_ text: String) throws -> CodexAuth {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw CodexAuthError.empty }
@@ -74,13 +63,10 @@ struct CodexAuth: Equatable {
         )
     }
 
-    /// The access token's expiry in ms since epoch (the `expiresAt` the account list shows).
     var expiresAtMs: Double {
         (accessTokenExpiresAt?.timeIntervalSince1970 ?? 0) * 1000
     }
 
-    /// Same rule as the pipeline: a week after the last refresh (Codex itself waits 8 days),
-    /// or sooner if the 10-day access token is down to its last 3 days.
     func isRefreshDue(now: Date = Date()) -> Bool {
         guard let lastRefresh else { return true }
         if now.timeIntervalSince(lastRefresh) >= 7 * 86_400 { return true }
@@ -88,7 +74,6 @@ struct CodexAuth: Equatable {
         return false
     }
 
-    /// Whether this is the same sign-in as `other`, even after its tokens rotated.
     func isSameLogin(as other: CodexAuth) -> Bool {
         Self.sameLogin(
             loginOwnerId: loginOwnerId, accountId: accountId, email: email, refreshToken: refreshToken,
@@ -103,13 +88,10 @@ struct CodexAuth: Equatable {
     ) -> Bool {
         if refreshToken == otherRefreshToken { return true }
         if let loginOwnerId, let otherLoginOwnerId { return loginOwnerId == otherLoginOwnerId }
-        // Logins written before login_owner_id existed: same workspace and same person.
         guard let accountId, accountId == otherAccountId, let email, email == otherEmail else { return false }
         return true
     }
 
-    /// The login after a refresh: new tokens (keeping any the response left out) and a
-    /// new `last_refresh`. Everything else in the JSON is kept.
     func applyingRefresh(
         accessToken newAccess: String?,
         refreshToken newRefresh: String?,
@@ -136,8 +118,6 @@ struct CodexAuth: Equatable {
         return try Self.parse(text)
     }
 
-    // MARK: - Helpers
-
     static func jwtClaims(_ token: String) -> [String: Any]? {
         let segments = token.split(separator: ".")
         guard segments.count == 3 else { return nil }
@@ -149,8 +129,6 @@ struct CodexAuth: Equatable {
         return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
     }
 
-    /// Codex writes `last_refresh` with microseconds ("…44.580483Z"); the pipeline with
-    /// milliseconds. ISO8601DateFormatter only reads up to milliseconds, so trim first.
     static func parseDate(_ value: String) -> Date? {
         var text = value
         if let dot = text.firstIndex(of: "."), let end = text[dot...].firstIndex(where: { $0 == "Z" || $0 == "+" || $0 == "-" }) {

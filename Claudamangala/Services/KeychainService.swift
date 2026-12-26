@@ -14,8 +14,6 @@ enum KeychainService {
     private static var cachedEntry: CachedEntry?
     private static var inFlightRead: Task<(account: String, blob: KeychainCredentialsBlob), Error>?
 
-    // MARK: - Public (async — always prefer these)
-
     static func readCurrentClaudeCredentials() async throws -> ClaudeOAuthCredentials {
         try await readCurrentBlob().blob.claudeAiOauth
     }
@@ -63,8 +61,6 @@ enum KeychainService {
         inFlightRead = nil
         cacheLock.unlock()
     }
-
-    // MARK: - Private
 
     private static func cachedSnapshot() -> CachedEntry? {
         cacheLock.lock()

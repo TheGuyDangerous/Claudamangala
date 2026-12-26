@@ -1,7 +1,6 @@
 import SwiftUI
 
 private enum CredentialSource: String, CaseIterable, Identifiable {
-    // Short labels: three segments must fit the 308pt-wide panel.
     case keychain = "Session"
     case json = "JSON"
     case oauthToken = "OAuth Token"
@@ -10,7 +9,6 @@ private enum CredentialSource: String, CaseIterable, Identifiable {
 }
 
 private enum CodexCredentialSource: String, CaseIterable, Identifiable {
-    // Same names as Claude's sources: Session reads this Mac's login, JSON takes a paste.
     case session = "Session"
     case json = "JSON"
 
@@ -151,7 +149,6 @@ struct AddAccountSheet: View {
         }
     }
 
-    /// The login the Add button saves: the one read from this Mac, or the pasted one.
     private var codexAuthToAdd: CodexAuth? {
         switch codexSource {
         case .session: return codexSessionState == .loaded ? codexSessionAuth : nil
@@ -266,7 +263,6 @@ struct AddAccountSheet: View {
         case .json:
             return try ClaudeOAuthCredentials.parse(importedJSON: jsonText)
         case .oauthToken:
-            // Token accounts are saved by addTokenAccount, not as credentials.
             throw OAuthTokenInputError.invalid
         }
     }
@@ -382,7 +378,6 @@ struct AddAccountSheet: View {
     }
 }
 
-/// Paste box for a long-lived OAuth token, shared by the Add and Edit panels.
 struct OAuthTokenField: View {
     @Binding var tokenText: String
 

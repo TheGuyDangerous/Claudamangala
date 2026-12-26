@@ -1,11 +1,7 @@
 import SwiftUI
 
-/// The popover's look (Preferences → Appearance). New themes add a case here and their
-/// styles in ThemeViews.swift; views ask the environment, never check a theme themselves.
 enum AppTheme: String, CaseIterable, Identifiable {
-    /// macOS 26's clear Liquid Glass (the default).
     case liquidGlass
-    /// A frosted, behind-window blur like the Wi-Fi and Control Center menus.
     case frosted
 
     var id: String { rawValue }

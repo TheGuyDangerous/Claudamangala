@@ -1,9 +1,7 @@
 import Foundation
 
 struct PipelineConfig: Decodable {
-    /// The Vercel refresh endpoint, e.g. https://claudamangala.sannnidhya.in/api/refresh
     let refreshEndpoint: String
-    /// Shared secret sent as `Authorization: Bearer <secret>` (the CRON_SECRET).
     let dispatchSecret: String
 }
 
@@ -65,7 +63,6 @@ struct PipelineTriggerService {
         guard let http = response as? HTTPURLResponse else {
             throw PipelineTriggerError.dispatchFailed("no response")
         }
-        // The endpoint refreshes synchronously: 2xx means Firestore is updated.
         guard (200 ... 299).contains(http.statusCode) else {
             let detail = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
                 ?? "HTTP \(http.statusCode)"

@@ -1,10 +1,7 @@
 import Foundation
 
-/// Refreshes a Codex login with the request Codex itself makes. Used for a manual
-/// Refresh when the cloud pipeline isn't available; the pipeline does the weekly ones.
 enum CodexOAuthRefreshService {
     private static let endpoint = URL(string: "https://auth.openai.com/oauth/token")!
-    /// Codex CLI's public OAuth client id (the one `codex login` uses), not a secret.
     private static let defaultClientId = "app_EMoamEEZ73f0CkXaXp7hrann"
 
     static func refresh(_ auth: CodexAuth) async throws -> CodexAuth {
@@ -51,7 +48,6 @@ enum CodexOAuthRefreshService {
     }
 }
 
-/// The 5-hour and weekly Codex limits, from the endpoint the Codex CLI reads.
 enum CodexUsageService {
     private static let endpoint = URL(string: "https://chatgpt.com/backend-api/wham/usage")!
 
@@ -73,7 +69,6 @@ enum CodexUsageService {
         let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         guard let limits = json?["rate_limit"] as? [String: Any] else { throw ClaudeUsageError.parse }
 
-        // primary_window is the 5-hour window, secondary_window the weekly one.
         let windows = [limits["primary_window"], limits["secondary_window"]].map { $0 as? [String: Any] }
         func window(seconds: Double) -> [String: Any]? {
             windows.compactMap { $0 }.first { number($0["limit_window_seconds"]) == seconds }

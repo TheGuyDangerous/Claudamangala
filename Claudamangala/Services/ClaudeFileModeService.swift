@@ -1,14 +1,9 @@
 import Foundation
 
-/// Credentials file mode: a `claude` wrapper in `~/.local/bin` that puts a fake `security`
-/// first on PATH. Claude Code then never opens the macOS Keychain (so no Keychain popups)
-/// and keeps its login in `~/.claude/.credentials.json`. The wrapper also exports
-/// `~/.claude/oauth-token` as `CLAUDE_CODE_OAUTH_TOKEN` when that file exists.
 enum ClaudeFileModeService {
     enum Status: Equatable {
         case applied
         case notSetUp
-        /// `~/.local/bin/claude` is something else, such as Claude Code's own native install.
         case blocked(String)
     }
 
@@ -39,8 +34,6 @@ enum ClaudeFileModeService {
         return .notSetUp
     }
 
-    /// Writes the wrapper and the shim, and makes sure `~/.zprofile` puts `~/.local/bin`
-    /// first on PATH and exports the OAuth token file. Safe to run again.
     static func install() throws {
         if case .blocked(let reason) = status() {
             throw ClaudeFileModeError.blocked(reason)
@@ -50,8 +43,6 @@ enum ClaudeFileModeService {
         try addZprofileBlockIfNeeded()
     }
 
-    /// Removes only what Setup added: the wrapper (if it is ours), the shim and the
-    /// marked block in `~/.zprofile`. The credentials file and the token file stay.
     static func uninstall() throws {
         let fm = FileManager.default
         do {
@@ -87,7 +78,6 @@ enum ClaudeFileModeService {
                 withIntermediateDirectories: true,
                 attributes: [.posixPermissions: 0o755]
             )
-            // A multi-line literal drops its last newline; scripts end with one.
             let body = text.hasSuffix("\n") ? text : text + "\n"
             try Data(body.utf8).write(to: url, options: [.atomic])
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
@@ -108,8 +98,6 @@ enum ClaudeFileModeService {
         }
     }
 
-    /// Adds, at the end of `~/.zprofile` (after Homebrew's PATH setup), whatever is missing:
-    /// `~/.local/bin` first on PATH so `claude` finds the wrapper, and the token export.
     private static func addZprofileBlockIfNeeded() throws {
         let existing = readZprofile()
         guard !existing.contains(zprofileBegin) else { return }
@@ -137,7 +125,6 @@ enum ClaudeFileModeService {
         else { return }
 
         var start = begin.lowerBound
-        // Take the blank line Setup put before the block, and the newline after it.
         if existing[..<start].hasSuffix("\n\n") {
             start = existing.index(start, offsetBy: -1)
         }

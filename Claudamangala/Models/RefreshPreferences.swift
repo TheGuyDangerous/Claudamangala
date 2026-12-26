@@ -41,13 +41,11 @@ enum RefreshPreferences {
 }
 
 extension RefreshPreferences {
-    /// Codex has its own Manual refresh setting (Preferences → Codex), separate from Claude's.
     static let codexRefreshModeKey = "codexRefreshMode"
 
     static func codexRefreshMode(canUseCloudRefresh: Bool) -> OAuthRefreshMode {
         guard canUseCloudRefresh else { return .local }
         let raw = UserDefaults.standard.string(forKey: codexRefreshModeKey) ?? ""
-        // Cloud by default: the pipeline holds a lease while it refreshes.
         return OAuthRefreshMode(rawValue: raw) ?? .cloud
     }
 }

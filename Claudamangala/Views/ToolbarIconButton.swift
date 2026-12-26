@@ -1,6 +1,5 @@
 import SwiftUI
 
-/// Small icon-only control for headers and account rows — glass hover, no loud colors.
 struct ToolbarIconButton: View {
     let systemName: String
     let help: String
@@ -28,7 +27,6 @@ struct ToolbarIconButton: View {
     }
 }
 
-/// Groups toolbar icons in a single glass capsule — settings, add, etc.
 struct ToolbarIconCluster<Content: View>: View {
     @ViewBuilder var content: () -> Content
 

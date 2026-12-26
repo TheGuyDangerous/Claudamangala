@@ -33,7 +33,6 @@ struct FirestoreRESTService {
         "\(accountsCollectionPath)/\(accountId)"
     }
 
-    /// Ensures `users/{ownerUid}` exists with `ownerUid` + email (idempotent on every sign-in).
     func ensureUserProfile(email: String) async throws {
         guard !ownerUid.isEmpty else { return }
 
@@ -255,13 +254,11 @@ struct FirestoreRESTService {
                 "expiresAt": FirestoreValue.number(credentials.expiresAt),
                 "scopes": FirestoreValue.stringArray(credentials.scopes),
                 "kind": FirestoreValue.string(kind.rawValue),
-                // The refresh pipeline only loads active accounts: token accounts stay out of it.
                 "active": FirestoreValue.bool(kind != .oauthToken),
                 "lastRefreshStatus": FirestoreValue.string("never"),
                 "lastError": FirestoreValue.null(),
                 "consecutiveFailures": FirestoreValue.integer(0),
                 "lastRefreshedAt": FirestoreValue.null(),
-                // New credentials: a later failure is a new one, worth one email.
                 "failureNotifiedAt": FirestoreValue.null(),
                 "lastRefreshSource": FirestoreValue.null(),
                 "updatedAt": now,
@@ -289,9 +286,6 @@ struct FirestoreRESTService {
         )
     }
 
-    // MARK: - Codex accounts
-
-    /// The fields that mirror a Codex auth.json. The pipeline writes the same set.
     private func codexLoginFields(_ auth: CodexAuth) -> [String: Any] {
         [
             "codexAuthJson": FirestoreValue.string(auth.rawJSON),
@@ -318,7 +312,6 @@ struct FirestoreRESTService {
             "provider": FirestoreValue.string(AccountProvider.codex.rawValue),
             "kind": FirestoreValue.string(AccountKind.credentials.rawValue),
             "scopes": FirestoreValue.stringArray([]),
-            // The pipeline keeps active Codex logins fresh (a week after each refresh).
             "active": FirestoreValue.bool(true),
             "lastRefreshStatus": FirestoreValue.string("never"),
             "lastError": FirestoreValue.null(),
@@ -339,7 +332,6 @@ struct FirestoreRESTService {
         try throwIfHTTPError(data: data, response: response)
     }
 
-    /// Replaces a Codex account's login (Edit → paste a new auth.json).
     func updateCodexAccount(accountId: String, label: String, auth: CodexAuth) async throws {
         var fields = codexLoginFields(auth)
         fields.merge([
@@ -357,14 +349,10 @@ struct FirestoreRESTService {
     }
 
     enum CodexRefreshSource: String {
-        /// Claudamangala refreshed it on this Mac.
         case local
-        /// This Mac's ChatGPT app / Codex CLI refreshed it; Claudamangala saved the result.
         case mac
     }
 
-    /// Saves a newer copy of the same login: after a local refresh, or when this Mac's
-    /// ChatGPT app / Codex CLI refreshed it first. Releases the refresh lease.
     func updateCodexLoginRefreshed(accountId: String, auth: CodexAuth, source: CodexRefreshSource) async throws {
         let now = FirestoreValue.timestamp()
         var fields = codexLoginFields(auth)
@@ -384,8 +372,6 @@ struct FirestoreRESTService {
         try await patch(path: accountPath(accountId), body: ["fields": fields], fieldPaths: Array(fields.keys))
     }
 
-    /// Records a failed local Codex refresh and releases the lease. Like the pipeline, a
-    /// failure is retried automatically only after a day (see lastAttemptAt).
     func updateCodexRefreshFailure(accountId: String, error: String, consecutiveFailures: Int) async throws {
         let now = FirestoreValue.timestamp()
         let fields: [String: Any] = [
@@ -399,10 +385,6 @@ struct FirestoreRESTService {
         try await patch(path: accountPath(accountId), body: ["fields": fields], fieldPaths: Array(fields.keys))
     }
 
-    /// Takes the same 2-minute refresh lease the pipeline takes, so this Mac and the
-    /// pipeline never spend one single-use refresh token twice. Compare-and-set: the write
-    /// only lands if the document is unchanged since it was read. Returns the account as
-    /// read, or nil if someone else is refreshing (or just changed) it.
     func takeCodexRefreshLease(accountId: String) async throws -> ClaudeAccount? {
         let url = URL(string: "\(baseURL)/\(accountPath(accountId))")!
         var request = URLRequest(url: url)
@@ -564,7 +546,6 @@ struct FirestoreRESTService {
                 "expiresAt": FirestoreValue.number(credentials.expiresAt),
                 "scopes": FirestoreValue.stringArray(credentials.scopes),
                 "kind": FirestoreValue.string(kind.rawValue),
-                // The refresh pipeline only loads active accounts: token accounts stay out of it.
                 "active": FirestoreValue.bool(kind != .oauthToken),
                 "lastRefreshStatus": FirestoreValue.string("never"),
                 "lastError": FirestoreValue.null(),
@@ -621,7 +602,6 @@ struct FirestoreRESTService {
             let refreshToken = FirestoreValue.stringValue(fields["refreshToken"]),
             let expiresAt = FirestoreValue.numberValue(fields["expiresAt"])
         else { return nil }
-        // Codex accounts store no scopes; Firestore returns an empty array without "values".
         let scopes = FirestoreValue.stringArrayValue(fields["scopes"]) ?? []
 
         let active = FirestoreValue.boolValue(fields["active"]) ?? true
@@ -684,7 +664,6 @@ enum FirestoreRESTError: LocalizedError {
     case network
     case http(Int)
     case permissionDenied
-    /// A compare-and-set write found the document changed since it was read.
     case preconditionFailed
 
     var errorDescription: String? {

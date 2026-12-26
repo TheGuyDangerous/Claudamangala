@@ -1,8 +1,6 @@
 import AppKit
 import Foundation
 
-/// The ChatGPT desktop app (it carries Codex). A running copy reads `~/.codex/auth.json`
-/// only when it starts, so after Apply it has to restart to use the new login.
 enum ChatGPTAppService {
     static let bundleIdentifier = "com.openai.codex"
 
@@ -10,7 +8,6 @@ enum ChatGPTAppService {
         !NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier).isEmpty
     }
 
-    /// Quits the app (as ⌘Q does, so it can save its state) and opens it again in the background.
     @MainActor
     static func restart() async throws {
         let running = NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)

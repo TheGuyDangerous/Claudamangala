@@ -6,7 +6,6 @@ func liquidGlassCluster<Content: View>(@ViewBuilder content: () -> Content) -> s
 }
 
 extension View {
-    /// Glass in the Liquid Glass theme, a soft fill when frosted (see ThemeViews.swift).
     func liquidGlassSurface(cornerRadius: CGFloat = 8) -> some View {
         themedSurface(cornerRadius: cornerRadius)
     }

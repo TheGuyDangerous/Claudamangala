@@ -7,7 +7,6 @@ enum ClaudeCredentialsFileService {
             .appendingPathComponent(".credentials.json")
     }
 
-    /// Reads `~/.claude/.credentials.json` and returns its `claudeAiOauth` block.
     static func readCredentials() throws -> ClaudeOAuthCredentials {
         let url = fileURL
         guard FileManager.default.fileExists(atPath: url.path) else {
@@ -28,8 +27,6 @@ enum ClaudeCredentialsFileService {
         return try ClaudeOAuthCredentials.parse(importedJSON: text)
     }
 
-    /// The `claudeAiOauth` JSON from `~/.claude/.credentials.json`, formatted to
-    /// round-trip into the Add Account sheet.
     static func claudeAiOauthClipboardJSON() throws -> String {
         try readCredentials().clipboardJSON()
     }

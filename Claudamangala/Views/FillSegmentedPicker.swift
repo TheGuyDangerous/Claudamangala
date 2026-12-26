@@ -1,8 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// A native segmented control whose segments share the full width, so a two-option picker
-/// spans the panel just like a three-option one (SwiftUI's segmented Picker hugs its labels).
 struct FillSegmentedPicker<Value: Hashable>: NSViewRepresentable {
     @Binding var selection: Value
     let options: [(value: Value, title: String)]

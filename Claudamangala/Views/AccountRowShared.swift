@@ -54,7 +54,6 @@ struct UsageMeterBar: View {
 }
 
 struct AccountActionButtons: View {
-    /// Token accounts have nothing to refresh, so they hide the button.
     let showsRefresh: Bool
     let copyHelp: String
     let isRefreshing: Bool

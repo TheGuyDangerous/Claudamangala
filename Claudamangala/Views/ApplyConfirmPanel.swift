@@ -23,14 +23,12 @@ struct ApplyConfirmPanel: View {
         }
     }
 
-    /// The token applied on this Mac, when it is not the one this Apply writes.
     private var otherMachineToken: String? {
         guard let token = accountsViewModel.machineToken else { return nil }
         if account.isOAuthToken, token == account.accessToken { return nil }
         return token
     }
 
-    /// Applying a JSON login while a token is applied: the token would keep winning.
     private var isTokenConflict: Bool {
         !account.isOAuthToken && otherMachineToken != nil
     }

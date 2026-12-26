@@ -1,6 +1,5 @@
 import Foundation
 
-/// Prevents the menu-bar popover from treating Keychain system UI as a user-dismiss.
 @MainActor
 enum KeychainAccessGate {
     private(set) static var activeOperations = 0

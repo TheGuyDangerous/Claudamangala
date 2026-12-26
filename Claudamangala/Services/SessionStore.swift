@@ -1,14 +1,6 @@
 import Foundation
 import Security
 
-/// Durable storage for the Firebase auth session (email + refreshToken).
-///
-/// The session used to live in `UserDefaults`, but this is a non-sandboxed
-/// menu-bar agent app: `cfprefsd` batches preference writes and can fail to
-/// flush the most recent one to disk before a reboot or a force-terminate,
-/// which left the app signed out on the next launch. The login Keychain is
-/// written synchronously and survives restarts cleanly, so the refresh token
-/// (the only thing needed to restore a session) lives here instead.
 enum SessionStore {
     private static let service = "com.sannidhya.claude.firebaseSession"
     private static let account = "default"
@@ -46,8 +38,6 @@ enum SessionStore {
         if status == errSecItemNotFound {
             var addQuery = matchQuery
             addQuery[kSecValueData] = data
-            // Available after the first unlock following a reboot, so a
-            // launch-at-login restore works before any manual unlock.
             addQuery[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
             status = SecItemAdd(addQuery as CFDictionary, nil)
         }
