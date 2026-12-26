@@ -146,8 +146,6 @@ enum ClaudeFileModeService {
     static let wrapperScript = #"""
 #!/bin/bash
 # CLAUDE_FILE_CREDS_WRAPPER
-# Runs the real Claude Code binary with a fake `security` on PATH so Keychain
-# is never touched. Install once; brew / claude updates keep working.
 
 SHIM_DIR="${HOME}/.claude/security-shim"
 SELF_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -194,8 +192,6 @@ if [[ ! -x "$SHIM_DIR/security" ]]; then
   exit 127
 fi
 
-# Long-lived token from `claude setup-token`. Programs that do not start from
-# your shell (the cmux Chief, its compactor and subagents) still get it here.
 TOKEN_FILE="${HOME}/.claude/oauth-token"
 if [[ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" && -z "${ANTHROPIC_API_KEY:-}" && -r "$TOKEN_FILE" ]]; then
   CLAUDE_CODE_OAUTH_TOKEN="$(<"$TOKEN_FILE")"
@@ -208,13 +204,6 @@ exec "$real_claude" "$@"
 
     static let shimScript = #"""
 #!/bin/bash
-# Fake `security` for Claude Code only (this directory is prepended to PATH
-# by ~/.local/bin/claude). Real Keychain is not opened, so the password
-# popup never appears. Claude then falls back to ~/.claude/.credentials.json.
-#
-# find-generic-password exits 44 (item not found) so Claude treats Keychain
-# as empty and reads the file. Writes fail immediately (not a timeout) so
-# Claude writes the file instead of deleting it.
 
 REAL="/usr/bin/security"
 
