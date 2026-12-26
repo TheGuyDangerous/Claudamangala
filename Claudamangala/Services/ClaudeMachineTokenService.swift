@@ -1,11 +1,6 @@
 import Darwin
 import Foundation
 
-/// The machine-wide OAuth token file, `~/.claude/oauth-token`.
-///
-/// When the file exists, `~/.local/bin/claude` and `~/.zprofile` export it as
-/// `CLAUDE_CODE_OAUTH_TOKEN`, which Claude Code prefers over the login in
-/// `~/.claude/.credentials.json`. Deleting the file puts this Mac back on that login.
 enum ClaudeMachineTokenService {
     static var fileURL: URL {
         FileManager.default.homeDirectoryForCurrentUser
@@ -15,7 +10,6 @@ enum ClaudeMachineTokenService {
 
     static var displayPath: String { "~/.claude/oauth-token" }
 
-    /// The token applied on this Mac, or nil when there is none.
     static func readToken() -> String? {
         guard let data = try? Data(contentsOf: fileURL),
               let text = String(data: data, encoding: .utf8)
@@ -24,8 +18,6 @@ enum ClaudeMachineTokenService {
         return token.isEmpty ? nil : token
     }
 
-    /// Writes the token readable by this user only. The file is created with
-    /// mode 600 and moved into place, so it is never briefly world-readable.
     static func writeToken(_ token: String) throws {
         let fm = FileManager.default
         let url = fileURL
@@ -69,11 +61,9 @@ enum ClaudeMachineTokenService {
     }
 }
 
-/// Validates a pasted long-lived OAuth token (`claude setup-token`).
 enum OAuthTokenInput {
     static let prefix = "sk-ant-oat"
 
-    /// Accepts the bare token, or a pasted `export CLAUDE_CODE_OAUTH_TOKEN=...` line.
     static func normalize(_ text: String) throws -> String {
         var value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { throw OAuthTokenInputError.empty }

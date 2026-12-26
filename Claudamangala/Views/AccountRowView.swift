@@ -7,10 +7,8 @@ struct AccountRowView: View {
     let isRefreshing: Bool
     let isRefreshingUsage: Bool
     let isJustApplied: Bool
-    /// This Mac uses this account (Claude Code, or the ChatGPT app / Codex CLI).
     let isActiveOnThisMac: Bool
     let onApply: () -> Void
-    /// Removes an applied OAuth token from this Mac (shown in place of Apply).
     let onRemoveFromMac: () -> Void
     let onRefresh: () -> Void
     let onRefreshUsage: () -> Void
@@ -29,7 +27,6 @@ struct AccountRowView: View {
                     .fill(account.isExpiringSoon ? Color.orange : Color.green)
                     .frame(width: 7, height: 7)
 
-                // Name and its badges sit tighter than the row, so long names keep their room.
                 HStack(spacing: 4) {
                     Text(account.label)
                         .font(.body.weight(.semibold))
@@ -45,9 +42,6 @@ struct AccountRowView: View {
                     }
 
                     if isActiveOnThisMac {
-                        // Small like the token key, so the account name keeps its room.
-                        // Secondary like the key and the plan badge: on a card, green is only the
-                        // status dot (is this login alive), so it never means two things.
                         Image(systemName: "laptopcomputer")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -158,7 +152,6 @@ struct AccountRowView: View {
         .padding(.vertical, 4)
     }
 
-    /// An applied token always wins on this Mac, so its card offers to take it off instead.
     private var removesTokenFromMac: Bool {
         account.isOAuthToken && isActiveOnThisMac
     }

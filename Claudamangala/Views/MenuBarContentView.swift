@@ -68,7 +68,6 @@ struct MenuBarContentView: View {
     }
 }
 
-/// The footer: Sign Out · Copy Key · Copy Token · Quit, all the same caption size.
 struct MenuBarFooter: View {
     @Bindable var accountsViewModel: AccountsViewModel
     let onSignOut: () -> Void
@@ -91,7 +90,6 @@ struct MenuBarFooter: View {
 
             HStack(spacing: 14) {
                 if accountsViewModel.codexEnabled {
-                    // Two logins live on this Mac: ask which one to copy.
                     Menu {
                         Button("Claude · ~/.claude/.credentials.json") {
                             copyLocalCredentials()
@@ -103,8 +101,6 @@ struct MenuBarFooter: View {
                         Text(copyKeyFeedback ?? "Copy Key")
                             .font(.caption)
                     }
-                    // .button + .plain draws the label like the plain buttons beside it
-                    // (same font and color); .borderlessButton would use its own font.
                     .menuStyle(.button)
                     .buttonStyle(.plain)
                     .menuIndicator(.hidden)

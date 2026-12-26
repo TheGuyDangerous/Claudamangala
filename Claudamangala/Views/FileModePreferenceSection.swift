@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// Preferences section for credentials file mode: shows whether the `claude` wrapper is
-/// set up on this Mac, with Setup / Remove.
 struct FileModePreferenceSection: View {
     @AppStorage(ApplyDestinationPreferences.destinationKey) private var applyDestinationRaw = ApplyDestination.keychain.rawValue
 
@@ -127,7 +125,6 @@ struct FileModePreferenceSection: View {
         errorMessage = nil
 
         Task { @MainActor in
-            // After Setup, Claude Code stops reading the Keychain, so its login has to be in the file.
             let copyNote = await copyKeychainLoginToFile()
             do {
                 try ClaudeFileModeService.install()

@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Copies the token applied on this Mac. Returns the feedback text for the button.
 @MainActor
 func copyMachineTokenToClipboard() -> String {
     guard let token = ClaudeMachineTokenService.readToken() else { return "Not found" }
@@ -10,8 +9,6 @@ func copyMachineTokenToClipboard() -> String {
     return "Copied ✓"
 }
 
-/// Main page line: what Claude Code on this Mac signs in with (the OAuth token, or
-/// ~/.claude/.credentials.json when there is none), and a way to remove the token.
 struct MachineTokenStatusRow: View {
     @Bindable var accountsViewModel: AccountsViewModel
     let onRemove: () -> Void
@@ -53,8 +50,6 @@ struct MachineTokenStatusRow: View {
     }
 }
 
-/// Says whether the token on this Mac is backed up in Firebase, with a Copy Token button,
-/// so it isn't lost when it gets deleted or replaced.
 struct MachineTokenBackupRow: View {
     @Bindable var accountsViewModel: AccountsViewModel
 
@@ -93,7 +88,6 @@ struct MachineTokenBackupRow: View {
     }
 }
 
-/// Confirms deleting `~/.claude/oauth-token`.
 struct RemoveMachineTokenPanel: View {
     @Bindable var accountsViewModel: AccountsViewModel
     let onFinished: () -> Void

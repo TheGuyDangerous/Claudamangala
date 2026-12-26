@@ -20,7 +20,6 @@ struct PreferencesPanel: View {
     let onFinished: () -> Void
 
     @State private var launchAtLoginError: String?
-    /// Which provider's settings are shown (only asked when Codex is on).
     @State private var settingsProvider: AccountProvider = .claude
 
     private var canUseCloudRefresh: Bool {
@@ -124,8 +123,6 @@ struct PreferencesPanel: View {
         }
     }
 
-    // MARK: - Sections
-
     @ViewBuilder
     private var generalSection: some View {
         sectionTitle("General")
@@ -206,8 +203,6 @@ struct PreferencesPanel: View {
             isOn: $installUpdatesAutomatically
         )
     }
-
-    // MARK: Claude
 
     @ViewBuilder
     private var claudeSettings: some View {
@@ -308,8 +303,6 @@ struct PreferencesPanel: View {
         return "While Claudamangala is running, refresh every Claude account on a schedule and write back to Firebase. Enable Launch at login to keep this going in the background."
     }
 
-    // MARK: Codex
-
     @ViewBuilder
     private var codexSettings: some View {
         sectionTitle("Token refresh")
@@ -363,8 +356,6 @@ struct PreferencesPanel: View {
         }
         return "Keep Codex logins fresh from this Mac. A login that isn't refreshed eventually stops working and needs a new sign-in."
     }
-
-    // MARK: Shared pieces
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
@@ -504,7 +495,6 @@ struct PreferencesPanel: View {
     }
 }
 
-/// The rounded card every preference row sits in.
 private struct PreferenceCard: ViewModifier {
     func body(content: Content) -> some View {
         content

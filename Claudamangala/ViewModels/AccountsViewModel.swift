@@ -23,11 +23,8 @@ final class AccountsViewModel {
     private(set) var menuDismissToken = 0
     var menuBarPinnedAccountId: String? = UsagePreferences.menuBarPinnedAccountId
 
-    /// The token in `~/.claude/oauth-token`, which this Mac's Claude Code uses
-    /// ahead of `~/.claude/.credentials.json`. Nil when there is no token.
     private(set) var machineToken: String? = ClaudeMachineTokenService.readToken()
 
-    /// The saved token account whose token is applied on this Mac, if any.
     var machineTokenAccount: ClaudeAccount? {
         guard let machineToken else { return nil }
         return accounts.first { $0.isOAuthToken && $0.accessToken == machineToken }
@@ -37,18 +34,13 @@ final class AccountsViewModel {
         machineToken = ClaudeMachineTokenService.readToken()
     }
 
-    // MARK: - Codex
-
-    /// Preferences → Codex accounts. Off: Codex accounts are hidden and nothing touches ~/.codex.
     private(set) var codexEnabled = CodexPreferences.enabled
 
-    /// What `~/.codex/auth.json` holds on this Mac.
     private(set) var codexMachine: CodexMachineLogin = .none
 
     private var codexSyncTask: Task<Void, Never>?
     private var codexAutoRefreshTask: Task<Void, Never>?
     private var isSyncingCodex = false
-    /// How often the applied Codex login is compared with Firebase while the app runs.
     private static let codexSyncInterval: Duration = .seconds(10 * 60)
 
     var claudeAccounts: [ClaudeAccount] {
@@ -59,7 +51,6 @@ final class AccountsViewModel {
         codexEnabled ? accounts.filter(\.isCodex) : []
     }
 
-    /// The saved account whose login is in this Mac's `~/.codex/auth.json`, if any.
     var codexMachineAccount: ClaudeAccount? {
         guard let local = codexMachine.auth else { return nil }
         return codexAccount(holding: local)
@@ -67,7 +58,6 @@ final class AccountsViewModel {
 
     private func codexAccount(holding auth: CodexAuth) -> ClaudeAccount? {
         let matches = accounts.filter { $0.holdsCodexLogin(auth) }
-        // Same refresh token first (an exact copy), then the most recently refreshed.
         return matches.first { $0.refreshToken == auth.refreshToken }
             ?? matches.max { ($0.codexAuth?.lastRefresh ?? .distantPast) < ($1.codexAuth?.lastRefresh ?? .distantPast) }
     }
@@ -104,9 +94,6 @@ final class AccountsViewModel {
         await syncCodexMachineLogin()
     }
 
-    /// Writes the account's login to `~/.codex/auth.json`. If this Mac already holds a newer
-    /// copy of the same login (the ChatGPT app refreshed it), that copy is saved to Firebase
-    /// instead of being overwritten, so its fresh refresh token isn't thrown away.
     func applyCodexAccount(_ account: ClaudeAccount) async throws {
         guard var saved = account.codexAuth else { throw CodexAuthError.missingTokens }
         if let id = account.id, let firestore, let fresh = try? await firestore.fetchAccount(id: id), let auth = fresh.codexAuth {
@@ -128,11 +115,6 @@ final class AccountsViewModel {
         reloadCodexMachine()
     }
 
-    /// Keeps the login on this Mac and its saved copy in step. Codex refresh tokens work
-    /// once, so whichever copy was refreshed last is the only one that still works:
-    /// - Firebase newer (the pipeline refreshed it): write it to `~/.codex/auth.json`.
-    /// - This Mac newer (the ChatGPT app / Codex CLI refreshed it): save it to Firebase.
-    /// Only ever touches the file when it already holds the same sign-in.
     func syncCodexMachineLogin(refetch: Bool = false) async {
         guard codexEnabled, let firestore, !isSyncingCodex else { return }
         isSyncingCodex = true
@@ -174,7 +156,6 @@ final class AccountsViewModel {
         codexSyncTask = nil
     }
 
-    /// Deletes `~/.claude/oauth-token`: this Mac goes back to `~/.claude/.credentials.json`.
     func removeMachineToken() throws {
         try ClaudeMachineTokenService.removeToken()
         reloadMachineToken()
@@ -316,8 +297,6 @@ final class AccountsViewModel {
         await refreshAccounts()
     }
 
-    /// Saves a long-lived OAuth token as its own account. It is stored inactive and
-    /// marked `oauthToken`, so neither the refresh pipeline nor local refresh touch it.
     func addTokenAccount(label: String, token: String) async throws {
         guard let firestore else { return }
 
@@ -372,11 +351,8 @@ final class AccountsViewModel {
 
     func triggerRefresh(accountId: String?) async throws {
         let account = accounts.first(where: { $0.id == accountId })
-        // Token accounts have nothing to refresh.
         if account?.isOAuthToken == true { return }
         if account?.isCodex == true {
-            // First save a newer copy from this Mac's ChatGPT app, if it refreshed: a Codex
-            // refresh token works once, so the refresh must start from the newest one.
             await syncCodexMachineLogin(refetch: true)
             switch RefreshPreferences.codexRefreshMode(canUseCloudRefresh: canUseCloudRefresh) {
             case .cloud:
@@ -446,7 +422,6 @@ final class AccountsViewModel {
         }
     }
 
-    /// Refreshes a Codex login on this Mac under the same lease the pipeline takes.
     private func refreshCodexLocally(_ account: ClaudeAccount, accountId: String, firestore: FirestoreRESTService) async throws {
         guard let leased = try await firestore.takeCodexRefreshLease(accountId: accountId) else {
             throw CodexRefreshError.busy
@@ -467,8 +442,6 @@ final class AccountsViewModel {
         }
     }
 
-    /// Preferences → Codex → Automatic local refresh. Checks every hour; refreshes only the
-    /// logins that are due (a week after their last refresh), and retries a failure after a day.
     func refreshDueCodexAccountsLocally() async {
         guard codexEnabled, CodexPreferences.autoLocalRefresh, let firestore else { return }
         if accounts.isEmpty { await refreshAccounts() }
@@ -513,8 +486,6 @@ final class AccountsViewModel {
             await refreshAccounts()
         }
 
-        // Codex logins are refreshed weekly by the pipeline, never on this hourly schedule:
-        // two refreshers would spend the same single-use refresh token.
         for account in accounts where !account.isOAuthToken && !account.isCodex {
             if Task.isCancelled { return }
             guard let accountId = account.id else { continue }
@@ -533,11 +504,6 @@ final class AccountsViewModel {
         return refreshingAccountIds.contains(accountId)
     }
 
-    /// Applies an account to this Mac.
-    ///
-    /// A token account writes `~/.claude/oauth-token` and leaves `~/.claude/.credentials.json` alone.
-    /// A credentials account writes its login (Keychain or the credentials file); if a token is applied, it would keep
-    /// winning, so the caller must pass `removingMachineToken: true` (after asking).
     func applyAccount(_ account: ClaudeAccount, removingMachineToken: Bool = false) async throws {
         if account.isOAuthToken {
             try ClaudeMachineTokenService.writeToken(account.accessToken)
@@ -570,15 +536,11 @@ final class AccountsViewModel {
         ActiveAccountPreferences.lastAppliedClaudeAccountId = account.id
         reloadClaudeCredentialsOnMac()
 
-        // Only after the login is written, so a failed write never leaves this Mac with neither.
         if removingMachineToken {
             try removeMachineToken()
         }
     }
 
-    // MARK: - Active on this Mac
-
-    /// `~/.claude/.credentials.json`'s login, when Apply writes there (read without Keychain popups).
     private(set) var claudeCredentialsOnMac: ClaudeOAuthCredentials?
 
     func reloadClaudeCredentialsOnMac() {
@@ -589,8 +551,6 @@ final class AccountsViewModel {
         claudeCredentialsOnMac = try? ClaudeCredentialsFileService.readCredentials()
     }
 
-    /// The Claude account Claude Code on this Mac signs in with: the applied OAuth token if
-    /// there is one (it wins), else the login in the credentials file, else the last applied.
     var activeClaudeAccountId: String? {
         if machineToken != nil { return machineTokenAccount?.id }
         let credentialAccounts = claudeAccounts.filter { !$0.isOAuthToken }
@@ -599,12 +559,10 @@ final class AccountsViewModel {
         {
             return match.id
         }
-        // Tokens rotate on refresh, so the saved copy and this Mac's drift apart.
         let last = ActiveAccountPreferences.lastAppliedClaudeAccountId
         return credentialAccounts.first { $0.id == last }?.id
     }
 
-    /// Whether this account is the one this Mac uses (its row shows a badge).
     func isActiveOnThisMac(_ account: ClaudeAccount) -> Bool {
         guard let id = account.id else { return false }
         if account.isCodex { return codexMachineAccount?.id == id }
@@ -705,7 +663,6 @@ final class AccountsViewModel {
 
     private func refreshUsageFromAPIForAllAccounts() {
         usageRefreshTask?.cancel()
-        // Each provider has its own "Refresh limits on menu open" setting.
         let snapshot = (UsagePreferences.fetchOnMenuOpen ? claudeAccounts : [])
             + (CodexPreferences.fetchUsageOnMenuOpen ? codexAccounts : [])
         guard !snapshot.isEmpty else { return }

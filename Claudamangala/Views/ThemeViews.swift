@@ -1,28 +1,20 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Background
-
-/// The frosted theme's popover background: the same behind-window blur NSPopover and the
-/// system menu-bar menus (Wi-Fi, Control Center) use.
 struct FrostedBackground: NSViewRepresentable {
     var material: NSVisualEffectView.Material = .popover
 
-    /// A little larger than the popover window's own corners, so the blur never shows
-    /// square corners even where the window doesn't clip its content.
     var cornerRadius: CGFloat = 18
 
     func makeNSView(context: Context) -> NSVisualEffectView {
         let view = NSVisualEffectView()
         view.material = material
         view.blendingMode = .behindWindow
-        // Stay frosted when another app is active (menu-bar popovers rarely are key).
         view.state = .active
         view.maskImage = Self.roundedMask(radius: cornerRadius)
         return view
     }
 
-    /// A stretchable rounded-rect mask (the standard way to round an NSVisualEffectView).
     static func roundedMask(radius: CGFloat) -> NSImage {
         let edge = radius * 2 + 1
         let image = NSImage(size: NSSize(width: edge, height: edge), flipped: false) { rect in
@@ -41,7 +33,6 @@ struct FrostedBackground: NSViewRepresentable {
 }
 
 extension View {
-    /// The popover's root: sets the theme for everything inside and draws its background.
     func appThemeRoot(_ theme: AppTheme) -> some View {
         environment(\.appTheme, theme)
             .background {
@@ -51,23 +42,18 @@ extension View {
             }
     }
 
-    /// The primary button look: glass in Liquid Glass, a soft filled button when frosted.
     func themedButtonStyle() -> some View {
         modifier(ThemedButtonStyleModifier())
     }
 
-    /// Small grouped surfaces (toolbar icon clusters).
     func themedSurface(cornerRadius: CGFloat = 8) -> some View {
         modifier(ThemedSurfaceModifier(cornerRadius: cornerRadius))
     }
 
-    /// Account cards.
     func themedCard(cornerRadius: CGFloat = 10) -> some View {
         modifier(ThemedCardModifier(cornerRadius: cornerRadius))
     }
 }
-
-// MARK: - Buttons
 
 private struct ThemedButtonStyleModifier: ViewModifier {
     @Environment(\.appTheme) private var theme
@@ -82,7 +68,6 @@ private struct ThemedButtonStyleModifier: ViewModifier {
     }
 }
 
-/// Like the chips in system menus: a quiet rounded fill that darkens when pressed.
 struct FrostedButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
@@ -101,8 +86,6 @@ struct FrostedButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.12), value: isHovered)
     }
 }
-
-// MARK: - Surfaces
 
 private struct ThemedSurfaceModifier: ViewModifier {
     @Environment(\.appTheme) private var theme
@@ -140,7 +123,6 @@ private struct ThemedCardModifier: ViewModifier {
                     )
                 )
             case .frosted:
-                // Like the grouped sections of the Wi-Fi menu: flat, faint, a hairline edge.
                 shape
                     .fill(Color.primary.opacity(0.06))
                     .overlay { shape.strokeBorder(Color.primary.opacity(0.07), lineWidth: 0.5) }

@@ -1,7 +1,6 @@
 import SwiftUI
 
 private enum AccountListLayout {
-    /// Cap when many accounts are present. One account should hug its card height.
     static let scrollHeight: CGFloat = 480
 }
 
@@ -111,8 +110,6 @@ struct AccountListView: View {
                 }
             }
 
-            // Which account this Mac uses is shown on its card ("Active"). The only line left up
-            // here is a warning: a token on this Mac that isn't saved would be lost if removed.
             if accountsViewModel.machineToken != nil, accountsViewModel.machineTokenAccount == nil {
                 MachineTokenStatusRow(accountsViewModel: accountsViewModel) {
                     panel = .removeMachineToken

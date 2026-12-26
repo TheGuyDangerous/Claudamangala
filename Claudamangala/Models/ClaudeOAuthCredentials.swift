@@ -9,7 +9,6 @@ struct ClaudeOAuthCredentials: Codable, Equatable {
     var subscriptionType: String?
     var rateLimitTier: String?
 
-    /// Parses credentials exported from Claude Code (`claudeAiOauth` wrapper) or a bare oauth object.
     static func parse(importedJSON text: String) throws -> ClaudeOAuthCredentials {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
@@ -29,8 +28,6 @@ struct ClaudeOAuthCredentials: Codable, Equatable {
         return try JSONDecoder().decode(ClaudeOAuthCredentials.self, from: data)
     }
 
-    /// The `claudeAiOauth` JSON block, formatted the same way the per-account
-    /// Copy button produces, so it round-trips straight into the Add Account sheet.
     func clipboardJSON() throws -> String {
         let oauth: [String: Any] = [
             "accessToken": accessToken,

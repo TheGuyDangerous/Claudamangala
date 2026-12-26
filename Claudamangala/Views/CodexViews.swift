@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// Copies this Mac's `~/.codex/auth.json`. Returns the feedback text for the button.
 @MainActor
 func copyCodexMachineLoginToClipboard() -> String {
     guard let text = CodexAuthFileService.readText() else { return "Not found" }
@@ -10,7 +9,6 @@ func copyCodexMachineLoginToClipboard() -> String {
     return "Copied ✓"
 }
 
-/// "Found current login …" line, the same shape as Claude's "Found current session …".
 struct CodexLoginSummary: View {
     let auth: CodexAuth
 
@@ -38,8 +36,6 @@ struct CodexLoginSummary: View {
     }
 }
 
-/// Warns when a login is already saved: two saved copies would both get refreshed, and a
-/// Codex refresh token only works once.
 struct CodexDuplicateWarning: View {
     @Bindable var accountsViewModel: AccountsViewModel
     let auth: CodexAuth
@@ -55,7 +51,6 @@ struct CodexDuplicateWarning: View {
     }
 }
 
-/// Paste box for a Codex `auth.json` (Add → Codex → JSON, and Edit), styled like Claude's JSON box.
 struct CodexJSONField: View {
     @Bindable var accountsViewModel: AccountsViewModel
     @Binding var jsonText: String
@@ -96,8 +91,6 @@ struct CodexJSONField: View {
     }
 }
 
-/// Confirms writing a Codex account to `~/.codex/auth.json`, then offers to restart the
-/// ChatGPT app, which only reads the file when it starts.
 struct CodexApplyPanel: View {
     @Bindable var accountsViewModel: AccountsViewModel
     let account: ClaudeAccount
@@ -111,7 +104,6 @@ struct CodexApplyPanel: View {
     @State private var restartError: String?
     @State private var copyFeedback: String?
 
-    /// The Mac's current login, when it's a different sign-in that isn't saved anywhere.
     private var unsavedMachineLogin: CodexAuth? {
         guard let local = accountsViewModel.codexMachine.auth else { return nil }
         if account.holdsCodexLogin(local) { return nil }

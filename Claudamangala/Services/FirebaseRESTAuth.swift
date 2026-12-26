@@ -8,8 +8,6 @@ final class FirebaseSession {
     private(set) var refreshToken: String
     private var expiresAt: Date
 
-    /// Legacy UserDefaults key — only read once now, to migrate an existing
-    /// session into the Keychain (see `loadStoredSession()`), then removed.
     private static let legacyStorageKey = "com.sannidhya.claude.firebaseSession"
 
     private init(email: String, idToken: String, refreshToken: String, expiresIn: TimeInterval) {
@@ -151,9 +149,6 @@ final class FirebaseSession {
         SessionStore.save(.init(email: email, refreshToken: refreshToken))
     }
 
-    /// Reads the stored session from the Keychain, transparently migrating a
-    /// pre-existing UserDefaults session the first time (so users who signed in
-    /// on an older build don't get logged out by the switch to the Keychain).
     private static func loadStoredSession() -> SessionStore.StoredSession? {
         if let stored = SessionStore.load() {
             return stored
