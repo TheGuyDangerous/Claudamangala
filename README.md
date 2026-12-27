@@ -14,23 +14,77 @@ A native **macOS menu-bar app** for managing **Claude Code** and **Codex** accou
 
 ## Features
 
-- **Claude spark branding** — spark mark in the menu bar (transparent) and on the app icon
-- **Firebase sign-in** — email/password auth via REST (no Firebase SDK keychain issues on unsigned builds)
-- **Live account list** — polls Firestore every 5 seconds for expiry and refresh status
-- **Apply** — writes the selected account's `claudeAiOauth` session to this Mac. Destination is a Preferences toggle: **macOS Keychain** (default) or **`~/.claude/.credentials.json`** (creates the file if it's missing; updates `claudeAiOauth` in place if it already exists)
-- **Copy** — copies `{"claudeAiOauth":{...}}` JSON to the clipboard
-- **OAuth token accounts** — add a long-lived token from `claude setup-token` (**+ → OAuth token**). It is backed up in Firestore with `kind: "oauthToken"` and `active: false`, so neither the refresh pipeline nor local refresh ever touch it. **Apply** writes it to `~/.claude/oauth-token` (mode 600); a `claude` wrapper or `~/.zprofile` that exports that file as `CLAUDE_CODE_OAUTH_TOKEN` makes it machine-wide. The account this Mac uses shows a laptop icon next to its name; on an applied token account, **Remove** takes the token off (back to the saved login). A token on the Mac that isn't saved shows a warning line at the top. Applying a JSON account while a token is applied asks first (Copy Token / Delete Token & Apply / Cancel), because the token would otherwise keep winning
-- **Credentials file mode** — Preferences → Claude Code login. **Setup** installs a `claude` wrapper in `~/.local/bin` with a fake `security` on its PATH, so Claude Code never opens the macOS Keychain (no Keychain popups) and keeps its login in `~/.claude/.credentials.json`; it copies the current Keychain login there once, adds `~/.local/bin` and the OAuth token export to `~/.zprofile` if missing, and switches Apply to the credentials file. Shows **Applied ✓** when the wrapper is already there; **Remove** takes out only what Setup added. Refuses when `~/.local/bin/claude` is Claude Code's own native install
-- **Copy Key / Copy Token** — footer buttons that copy `~/.claude/.credentials.json`'s `claudeAiOauth` JSON or the token in `~/.claude/oauth-token`
-- **Codex accounts** — opt in under Preferences → Accounts → Codex accounts. **+** then asks Claude or Codex; Codex has the same **Session** (read this Mac's `~/.codex/auth.json`) / **JSON** (paste) choice as Claude. Each card shows the 5-hour and weekly limits (from `chatgpt.com/backend-api/wham/usage`), the plan, and a laptop icon on the login this Mac uses. **Apply** writes `~/.codex/auth.json` (mode 600) and offers to restart the ChatGPT app, which only reads the file when it starts. A Codex refresh token works once, so every refresher (the cloud pipeline, a manual or automatic local refresh) takes a short lease in Firestore first, and Claudamangala keeps this Mac's login and its Firebase copy in step every 10 minutes (whichever was refreshed last wins). With Codex on, **Copy Key** asks whether to copy the Claude or the Codex login
-- **Per-provider settings** — with Codex on, Preferences shows a Claude | Codex switch: each has its own Manual refresh (Local / Cloud), Automatic local refresh (Claude: an interval; Codex: hourly checks that refresh each login a week after its last refresh) and Usage limits. The Refresh line on each card says who refreshed it last (cloud, local, or the ChatGPT app)
-- **Themes** — Preferences → Appearance: **Liquid Glass** (default) or **Frosted**, a behind-window blur like the Wi-Fi and Control Center menus (`NSVisualEffectView`, `.popover` material) with soft filled buttons
-- **Refresh** — asks a remote pipeline to refresh one account on demand
-- **Rename / Add** — inline panels (no sheets — works reliably inside `MenuBarExtra`)
-- **Launch at login** — optional toggle in Preferences
-- **Auto-update** — checks GitHub Releases for a newer DMG and can install to Applications
-- **Scheduled local refresh** — optional 1h / 2h / 4h / 6h automatic token refresh while the app is running
-- **Compact popup** — ~340pt wide, no system blue accent, in the theme you pick
+**See every account at a glance**
+- 5-hour and weekly limits, token expiry and the last refresh on each card
+- A laptop icon marks the account that this Mac uses
+- The eye button shows one account's limits right in the menu bar
+- Accounts load fresh each time you open the menu
+
+**Switch with one click**
+- **Apply** puts an account on this Mac, for Claude Code or Codex
+- **Copy** puts its login on the clipboard
+- Add accounts from this Mac's current login, from JSON, or with a long-lived OAuth token
+
+**Keep tokens fresh**
+- **Refresh** renews one account now, in the cloud or on this Mac
+- Automatic refresh every 1, 2, 4 or 6 hours while the app runs
+
+**Feels at home in the menu bar**
+- Two themes: Liquid Glass and Frosted
+- Launch at login, and updates that install themselves from GitHub Releases
+
+### Details
+
+<details>
+<summary><b>Where Apply writes the login</b></summary>
+
+| Account | Written to |
+|---------|------------|
+| Claude | macOS Keychain (default) or `~/.claude/.credentials.json`, your choice in Preferences |
+| Claude OAuth token | `~/.claude/oauth-token` |
+| Codex | `~/.codex/auth.json`, shared by the ChatGPT app and the Codex CLI |
+
+In an existing credentials file only `claudeAiOauth` is replaced. The ChatGPT app reads its file only when it starts, so Claudamangala offers to restart it.
+
+</details>
+
+<details>
+<summary><b>Claude Code without Keychain popups</b></summary>
+
+Preferences → Claude Code login → **Setup** makes Claude Code keep its login in `~/.claude/.credentials.json` instead of the Keychain.
+
+- Installs a small `claude` wrapper in `~/.local/bin` and copies your current login once
+- Adds `~/.local/bin` and the OAuth token to `~/.zprofile` if they are missing
+- **Remove** takes out only what Setup added
+- Does nothing if `~/.local/bin/claude` is Claude Code's own native install
+
+</details>
+
+<details>
+<summary><b>OAuth token accounts</b></summary>
+
+Create a long-lived token with `claude setup-token` and add it with **+ → OAuth token**.
+
+- It is backed up in Firestore and never refreshed
+- Claude Code uses it when your shell exports `~/.claude/oauth-token` as `CLAUDE_CODE_OAUTH_TOKEN`; Setup above does that for you
+- A token wins over a normal login, so the app asks before it applies another account
+- **Remove** takes the token off this Mac and goes back to the saved login
+- A token on this Mac that is not saved in the app shows a warning
+
+</details>
+
+<details>
+<summary><b>Codex accounts</b></summary>
+
+Turn them on under Preferences → Accounts → **Codex accounts**.
+
+- Cards show the plan and both limits, like Claude accounts
+- Claude and Codex have their own refresh and limit settings
+- Automatic refresh checks every hour and renews a login one week after its last refresh
+- A Codex refresh token works only once, so the app and the cloud pipeline take turns
+- The login on this Mac and its copy in Firebase are compared every 10 minutes, and the newer one wins
+
+</details>
 
 ## How it fits together
 
